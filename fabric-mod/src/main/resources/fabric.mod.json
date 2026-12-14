@@ -1,0 +1,30 @@
+{
+	"schemaVersion": 1,
+	"id": "lamp",
+	"version": "${version}",
+	"name": "Lamp",
+	"description": "SDF click GUI, MSDF typography and depth-aware world graphics for Minecraft 26.4.",
+	"authors": [
+		"dontlook"
+	],
+	"license": "MIT",
+	"icon": "assets/lamp/icon.png",
+	"environment": "client",
+	"entrypoints": {
+		"client": [
+			"dev.dontlook.lamp.LampClient"
+		]
+	},
+	"mixins": [
+		{
+			"config": "lamp.mixins.json",
+			"environment": "client"
+		}
+	],
+	"depends": {
+		"fabricloader": ">=0.20.1",
+		"minecraft": "~26.4",
+		"java": ">=25",
+		"fabric-api": "*"
+	}
+}

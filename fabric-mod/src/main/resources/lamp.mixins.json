@@ -1,0 +1,12 @@
+{
+	"required": true,
+	"package": "dev.dontlook.lamp.mixin",
+	"compatibilityLevel": "JAVA_25",
+	"client": [
+		"GuiGraphicsExtractorAccess",
+		"RenderTypeAccess"
+	],
+	"injectors": {
+		"defaultRequire": 1
+	}
+}

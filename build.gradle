@@ -1,0 +1,11 @@
+allprojects {
+	group = rootProject.property('maven_group')
+	version = rootProject.property('mod_version')
+}
+
+subprojects {
+	tasks.withType(JavaCompile).configureEach {
+		options.release = 25
+		options.encoding = 'UTF-8'
+	}
+}

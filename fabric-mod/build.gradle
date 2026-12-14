@@ -1,0 +1,68 @@
+plugins {
+	id 'net.fabricmc.fabric-loom' version "${loom_version}"
+	id 'maven-publish'
+}
+
+repositories {
+	// Loom adds the Minecraft/Fabric repositories automatically.
+}
+
+dependencies {
+	minecraft "com.mojang:minecraft:${minecraft_version}"
+	implementation "net.fabricmc:fabric-loader:${loader_version}"
+	implementation "net.fabricmc.fabric-api:fabric-api:${fabric_api_version}"
+
+	implementation project(':ui-core')
+
+	testImplementation platform('org.junit:junit-bom:5.11.4')
+	testImplementation 'org.junit.jupiter:junit-jupiter'
+	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+processResources {
+	def version = project.version
+	inputs.property 'version', version
+
+	filesMatching('fabric.mod.json') {
+		expand 'version': version
+	}
+}
+
+java {
+	withSourcesJar()
+
+	sourceCompatibility = JavaVersion.VERSION_25
+	targetCompatibility = JavaVersion.VERSION_25
+}
+
+tasks.named('test') {
+	useJUnitPlatform()
+	testLogging {
+		events 'failed'
+		exceptionFormat 'full'
+	}
+}
+
+tasks.register('headlessGpuTest', JavaExec) {
+	group = 'verification'
+	description = 'Runs the windowless Vulkan/shaderc/offscreen readback smoke test.'
+	classpath = sourceSets.main.runtimeClasspath
+	mainClass = 'dev.dontlook.lamp.headless.HeadlessGpuHarness'
+}
+
+// Merge the pure-Java UI core into the shipped mod jar. It has no Minecraft
+// references, so the remapper must not touch it; this is just packaging.
+tasks.named('jar', Jar) {
+	from(project(':ui-core').sourceSets.main.output)
+}
+
+publishing {
+	publications {
+		create('mavenJava', MavenPublication) {
+			from components.java
+		}
+	}
+	repositories {
+		// Local development only: ./gradlew publishToMavenLocal
+	}
+}

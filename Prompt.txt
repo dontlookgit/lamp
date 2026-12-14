@@ -1,0 +1,96 @@
+> HISTORICAL BRIEF: This file preserves the original project prompt. It is not
+> the current API reference; use `README.md` and the current source/tests.
+
+# Role & Objective
+You are an expert Minecraft Fabric modder and graphics systems engineer. Build a standalone, production-grade **2D ClickGUI & 3D World Graphics Library** specifically targeting **Minecraft: Java Edition 26.4 ("The Deep Freeze")** on Fabric.
+
+Because **Vulkan is the default Graphics API in Minecraft 26.4** (with no automatic OpenGL crash fallback), this library must run natively on **both Vulkan and OpenGL** by strictly using Mojang's **Renderpearl** (`com.mojang.renderpearl`) rendering stack: `RenderPipeline`, `GuiElementRenderState`, `GuiGraphicsExtractor`, `StagedVertexBuffer`, and `GpuTextureView`.
+
+## Target Toolchain & Build Specs (Minecraft 26.4)
+Configure `build.gradle` and `gradle.properties` with these exact verified versions:
+- **Minecraft Version:** `26.4`
+- **Java Version:** `25` (required by Minecraft 26.4)
+- **Gradle Version:** `9.8.0`
+- **Fabric Loom:** `1.19`
+- **Fabric Loader:** `0.20.1`
+- **Fabric API:** `0.169.3+26.4`
+
+## Hard Technical Constraints
+1. **Zero Legacy OpenGL:** Do NOT use raw LWJGL OpenGL calls (`GL11`, `glScissor`, `glLineWidth`, `RenderSystem` raw state hacks) or NanoVG. Everything must go through Renderpearl's `RenderPipeline` and shader abstractions so it works identically on Vulkan and OpenGL.
+2. **Scope Boundary:** Do NOT build player cosmetics, hats, wings, capes, or custom `LivingEntityFeatureRenderer` model attachments. Focus strictly on the 2D ClickGUI library, 3D world primitives/entity glow, and the headless agent testing harness.
+3. **Zero Hot-Path Allocations:** Reuse buffers, vertex builders, and state objects during frame extraction and rendering so there is zero GC stutter.
+
+---
+
+# Core Architecture & Deliverables
+
+## 1. 2D ClickGUI Rendering Engine (`com.yourlib.ui.render`)
+Build a high-DPI, desktop-grade 2D vector and text renderer powered by custom shaders:
+- **Custom `RenderPipeline` & `GuiElementRenderState`:** Implement custom `GuiElementRenderState` records submitted via `GuiGraphicsExtractor` during screen extraction, backed by custom `RenderPipeline` definitions that compile cleanly across Vulkan and OpenGL.
+- **SDF Fragment Shaders (Smooth Shapes):**
+  - Render single-quad rounded rectangles using Signed Distance Field (SDF) math with independent per-corner radii (`topLeft`, `topRight`, `bottomRight`, `bottomLeft`), anti-aliased edges (`fwidth` / `smoothstep`), crisp sub-pixel borders, linear/radial gradients, and soft drop shadows.
+- **MSDF Typography Engine:**
+  - Load `msdf-atlas-gen` JSON metrics + PNG font atlases into a `GpuTextureView`.
+  - Render razor-sharp text at any scale with proper kerning, line height, text alignment, ellipsis truncation, bounding-box measurement, and optional drop shadows.
+- **Nested Scissor Clipping Stack:**
+  - Wrap `GuiGraphicsExtractor#enableScissor` / `disableScissor` and `ScreenRectangle` intersections into a stackable clipping manager so scrollable panels never bleed outside rounded window borders.
+- **DPI / UI Scale Normalization:**
+  - Support rendering in normalized physical pixel coordinates independent of Minecraft's vanilla GUI Scale setting, with an optional user scale multiplier.
+
+## 2. Theme, Multi-Window, Layout & Widget Framework (`com.yourlib.ui.core`)
+- **Decoupled Theme & Style System:**
+  - Keep all visual styling out of widget logic. Define a hot-swappable `Theme` / `StyleSheet` system holding color tokens (`background`, `surface`, `accent`, `textPrimary`, `textMuted`, `border`), corner radii, border widths, padding, font styles, and blur/glassmorphism parameters.
+  - Ship with at least 3 built-in themes (e.g., `MidnightDark`, `FrostedGlass`, `CleanLight`) and support runtime theme switching with smooth color interpolation.
+- **Multi-Window & Z-Order Manager (`WindowManager`):**
+  - Manage multiple floating windows with dragging, edge/corner resizing, collapsing/minimizing, pinning (stay open when ClickGUI closes), and viewport clamping.
+  - Render windows bottom-to-top; process hit-testing and input top-to-bottom; automatically promote clicked windows to the top of the Z-stack.
+- **Declarative Layout Engine:**
+  - Implement a lightweight flexbox-style layout solver supporting `VStack`, `HStack`, `Grid`, `ScrollContainer`, `Spacer`, padding, gaps, alignment, and automatic content-driven height calculation.
+- **Complete Widget Suite (`com.yourlib.ui.widgets`):**
+  - `Window`, `CollapsibleSection`, `Label`, `Button`, `ToggleSwitch`, `Slider` (int/float, step increments, double-click/Ctrl-click direct numeric input), `Dropdown` / `ComboBox` (with overlay popup Z-layer), `KeybindPicker`, `ColorPicker` (HSV area, hue/alpha bars, hex input), `TextInput` (cursor, selection, clipboard copy/paste), and `SearchFilterBar`.
+- **Input Capture, Keybinding & Delta-Time Animations:**
+  - Register the GUI toggle keybind using Fabric 26.4's `KeyMappingHelper` with `KeyMappingContext.IN_GAME` so it never conflicts with screen navigation keys.
+  - Frame-rate-independent animations (`lerp`, smooth dampening, cubic easing) for hovers, toggles, dropdowns, and window transitions.
+  - Input focus stack so active text inputs, open dropdowns, and dragged sliders consume mouse/keyboard events before underlying widgets or the game world.
+- **JSON Config Persistence:**
+  - Serialize and deserialize active theme, window positions/sizes/states, and widget values cleanly to JSON.
+
+## 3. In-Game 3D Graphics Renderer (`com.yourlib.world`)
+Build a thread-safe extraction-and-render system for clean 3D overlays on Minecraft 26.4:
+- **World Extraction & Staged Buffers:**
+  - Hook into Fabric 26.4's world render/extraction events (`LevelRenderEvents` / extraction hooks) to collect 3D primitives into immutable frame `RenderState` snapshots and pack vertices into reusable `StagedVertexBuffer` instances, drawn via custom `RenderPipeline`s on a `RenderPass`.
+- **Antialiased 3D Lines & Poly-Lines:**
+  - Do NOT use `PrimitiveTopology.LINES`. Expand line segments into camera-facing billboard quads in the vertex shader (`PrimitiveTopology.QUADS`) and apply SDF edge-distance `smoothstep` falloff in the fragment shader for crisp, constant-width, anti-aliased 3D lines and tracers at any distance.
+- **3D Shapes & Block Highlights:**
+  - Support filled translucent boxes, crisp anti-aliased box outlines, spheres, and rings with a toggleable `DepthStencilState` (`LEQUAL` for normal depth-tested rendering vs. `ALWAYS` for through-wall/ESP rendering).
+- **Modern Soft Entity Glow (Offscreen Silhouette + Blur Pass):**
+  - Render targeted entities as flat solid-color silhouettes into an offscreen `GpuTextureView`.
+  - Run a two-pass separable Gaussian/Kawase blur shader over the offscreen target, then composite it back onto the main framebuffer while masking out the inner entity silhouette—producing a smooth, customizable outer neon aura without washing out entity textures.
+
+## 4. Headless Agent Verification & Inspection Harness (`com.yourlib.headless`)
+Build a deterministic, headless UI development and testing harness runnable via `./gradlew test` with **zero human interaction or visible game window**:
+- **Headless Runner & Offscreen Framebuffer:**
+  - Execute the layout solver, theme engine, input simulator, and offscreen `GpuTextureView` rendering headlessly so AI agents can verify UI builds straight from the CLI.
+- **Semantic Layout Tree & Geometry Inspector (JSON Export):**
+  - Dump the entire mounted UI hierarchy to structured JSON containing every widget's `id`, `type`, `text`, `resolvedBounds {x, y, width, height}`, `clippedBounds`, `zIndex`, `visible`, and active `Theme` tokens.
+- **Automated Layout Linter (Agent Self-Correction Assertions):**
+  - Provide a `LayoutAuditor` that inspects the resolved tree and fails tests with actionable diagnostics if:
+    - Sibling widgets overlap unintentionally inside a layout container.
+    - Child widgets overflow or clip unexpectedly outside their parent's bounds (outside a `ScrollContainer`).
+    - Any visible widget resolves to `width <= 0` or `height <= 0`.
+    - Windows spawn or resize outside viewport bounds.
+    - Text and background theme colors fail readability contrast thresholds.
+- **Scripted Input & Animation Replay:**
+  - Expose a fluent `HeadlessDriver` API (`moveMouse`, `click`, `drag`, `scroll`, `typeText`, `pressKey`, `advanceTime(ms)`, `setTheme`, `resizeViewport`) to simulate multi-step user interactions and assert resulting widget states and animations.
+- **Offscreen PNG Snapshot & Diffing:**
+  - Export rendered offscreen framebuffers to PNG files (`build/ui-snapshots/*.png`) and support pixel-threshold comparison against golden baseline images so multimodal AI agents can visually inspect rounded edges, MSDF fonts, and themes.
+
+---
+
+# Implementation Milestones
+Work iteratively and verify each milestone before moving to the next:
+1. **Milestone 1 (Project Setup & Core UI Model):** Set up the Fabric 26.4 Gradle project (Java 25, Loom 1.19, Gradle 9.8.0, Fabric API `0.169.3+26.4`), implement the `Theme` system, `WindowManager`, flexbox layout solver, input focus stack, and JSON config persistence.
+2. **Milestone 2 (Headless Harness & Layout Linter):** Build `com.yourlib.headless` (`HeadlessDriver`, JSON layout tree dumper, and `LayoutAuditor`) and write automated JUnit tests verifying layout math, scrolling, Z-order focus, and widget interactions.
+3. **Milestone 3 (2D Renderpearl Shaders & MSDF Text):** Implement the SDF rounded-rectangle/border/shadow `RenderPipeline`, `GuiElementRenderState` wrappers, MSDF font atlas renderer, nested scissor stack, and PNG snapshot capture in the headless harness.
+4. **Milestone 4 (3D World Renderer & Modern Entity Glow):** Implement 26.4 world extraction, billboard-quad SDF anti-aliased 3D lines, depth-toggleable 3D block boxes, and the offscreen silhouette + 2-pass blur entity glow pipeline.
+5. **Milestone 5 (Demo Screen & Documentation):** Create a comprehensive demo ClickGUI showcasing all widgets, themes, and 3D render primitives, plus a clean `README.md` documenting the API and headless agent workflow.

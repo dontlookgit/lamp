@@ -1,0 +1,46 @@
+plugins {
+	id 'java-library'
+	id 'maven-publish'
+}
+
+java {
+	sourceCompatibility = JavaVersion.VERSION_25
+	targetCompatibility = JavaVersion.VERSION_25
+	withSourcesJar()
+}
+
+repositories {
+	mavenCentral()
+}
+
+dependencies {
+	implementation 'com.google.code.gson:gson:2.15.0'
+
+	testImplementation platform('org.junit:junit-bom:5.11.4')
+	testImplementation 'org.junit.jupiter:junit-jupiter'
+	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+tasks.named('test') {
+	useJUnitPlatform()
+	testLogging {
+		events 'failed'
+		exceptionFormat 'full'
+	}
+}
+
+tasks.register('snapshotDiff', JavaExec) {
+	group = 'verification'
+	description = 'Compare actual in-game captures with committed golden PNGs.'
+	classpath = sourceSets.main.runtimeClasspath
+	mainClass = 'dev.dontlook.lamp.ui.core.headless.SnapshotDiff'
+	workingDir rootProject.projectDir
+}
+
+publishing {
+	publications {
+		create('mavenJava', MavenPublication) {
+			from components.java
+		}
+	}
+}
