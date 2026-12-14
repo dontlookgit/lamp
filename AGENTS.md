@@ -13,23 +13,23 @@ and contain forward-looking milestones; do not treat them as current API.
 Pinned toolchain: MC `26.4`, Loader `0.20.1`, Fabric API `0.169.3+26.4`, Loom `1.19-SNAPSHOT`,
 Gradle wrapper `9.8.2`, Java 25. First build downloads Minecraft/assets (network required).
 
-## Commands (host has no Java — always use the `dev` distrobox)
+## Commands
 
 ```bash
-distrobox enter dev -- bash -lc 'cd /home/dontlook/Projects/Java/Lamp && ./gradlew build'
-distrobox enter dev -- bash -lc 'cd /home/dontlook/Projects/Java/Lamp && ./gradlew :ui-core:test'
-distrobox enter dev -- bash -lc 'cd /home/dontlook/Projects/Java/Lamp && ./gradlew :ui-core:test --tests "*TextLayouterTest*"'
-distrobox enter dev -- bash -lc 'cd /home/dontlook/Projects/Java/Lamp && ./gradlew :fabric-mod:runClient'
+./gradlew build
+./gradlew :ui-core:test
+./gradlew :ui-core:test --tests "*TextLayouterTest*"
+./gradlew :fabric-mod:runClient
 ```
 
+- Run commands from the repository root with JDK 25.
 - Loom run directory is `fabric-mod/run/`, not the repo root.
-- Visual verification (inside the distrobox):
+- Visual verification:
   `LAMP_SPIKE=1 ./gradlew :fabric-mod:runClient` opens the spike, writes
   `fabric-mod/run/screenshots/lamp-spike.png`, and exits. `LAMP_UI_SCALE=1.25` exercises DPI.
 - Backend switch: edit `fabric-mod/run/options.txt` → `preferredGraphicsBackend:"default"`
   (Vulkan) or `"opengl"`, then restart. Pipeline changes must be checked on both.
 - No linter/formatter task. Match surrounding style (tabs, 4-column continuation).
-- This directory is not a Git repository; don't assume history/branches.
 
 ## Rendering gotchas (hard-earned)
 

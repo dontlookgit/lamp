@@ -137,16 +137,16 @@ clean at 1x/1.25x/2x.
 
 ```bash
 # fast logic loop
-distrobox enter dev -- bash -lc 'cd /home/dontlook/Projects/Java/Lamp && ./gradlew :ui-core:test'
+./gradlew :ui-core:test
 
 # full build (tests + remap jar)
-distrobox enter dev -- bash -lc 'cd /home/dontlook/Projects/Java/Lamp && ./gradlew build'
+./gradlew build
 
 # visual spike (auto screenshot + exit)
-distrobox enter dev -- bash -lc 'cd /home/dontlook/Projects/Java/Lamp && LAMP_SPIKE=1 ./gradlew :fabric-mod:runClient'
+LAMP_SPIKE=1 ./gradlew :fabric-mod:runClient
 
 # DPI spike
-distrobox enter dev -- bash -lc 'cd /home/dontlook/Projects/Java/Lamp && LAMP_SPIKE=1 LAMP_UI_SCALE=1.25 ./gradlew :fabric-mod:runClient'
+LAMP_SPIKE=1 LAMP_UI_SCALE=1.25 ./gradlew :fabric-mod:runClient
 ```
 
 Check `fabric-mod/run/screenshots/lamp-spike.png`, `ui-core/build/ui-tree.json`, and
