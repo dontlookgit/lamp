@@ -77,4 +77,8 @@ tasks.register('frameBenchmark', JavaExec) {
 	mainClass = 'dev.dontlook.lamp.ui.render.FrameBenchmark'
 	workingDir = projectDir
 	jvmArgs '-Xms1g', '-Xmx1g'
+	def extra = providers.gradleProperty('benchJvmArgs').orElse('').get()
+	if (!extra.isBlank()) {
+		jvmArgs extra.split(' ')
+	}
 }

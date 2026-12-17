@@ -131,6 +131,7 @@ public final class FrameBenchmark {
 		int warmup = 8;
 		long[] totals = new long[runs];
 		long[] p99s = new long[runs];
+		long[][] stages = new long[4][runs];
 		BufferSink sink = new BufferSink();
 		for (int i = 0; i < warmup; i++) {
 			runSession(sink);
@@ -142,6 +143,9 @@ public final class FrameBenchmark {
 			long[] sorted = session.frameNanos.clone();
 			Arrays.sort(sorted);
 			p99s[r] = sorted[(int) (sorted.length * 0.99)];
+			for (int s = 0; s < 4; s++) {
+				stages[s][r] = session.stageNanos[s];
+			}
 			last = session;
 		}
 		long[] sortedTotals = totals.clone();
@@ -158,6 +162,10 @@ public final class FrameBenchmark {
 			median(p99s) / 1000.0,
 			last.frameStates[FRAMES - 1], last.frameVertices[FRAMES - 1], sink.checksum()
 		);
+		String[] names = {"update", "layout+clip", "render(states)", "buildVertices"};
+		for (int s = 0; s < 4; s++) {
+			System.out.printf("  %-15s %8.2f us/frame%n", names[s], median(stages[s]) / 1000.0 / FRAMES);
+		}
 	}
 
 	private static long median(long[] values) {
@@ -173,6 +181,7 @@ public final class FrameBenchmark {
 		final long[] frameHashes = new long[FRAMES];
 		final int[] frameVertices = new int[FRAMES];
 		final int[] frameStates = new int[FRAMES];
+		final long[] stageNanos = new long[4];
 		long totalNanos;
 	}
 
@@ -202,6 +211,7 @@ public final class FrameBenchmark {
 
 			scene.themes.update(dt);
 			scene.windows.update(dt);
+			long t1 = System.nanoTime();
 			UiRenderer.beginFrame();
 			target.elements.clear();
 			sink.beginFrame();
@@ -209,7 +219,9 @@ public final class FrameBenchmark {
 			ui.background(scene.themes.tokens().background());
 			scene.windows.layout();
 			scene.windows.applyClip();
+			long t2 = System.nanoTime();
 			renderer.render(ui, scene.windows, scene.themes.tokens());
+			long t3 = System.nanoTime();
 			for (GuiElementRenderState state : target.elements) {
 				sink.element(state);
 				state.buildVertices(sink);
@@ -218,6 +230,10 @@ public final class FrameBenchmark {
 
 			long frameEnd = System.nanoTime();
 			session.frameNanos[frame] = frameEnd - frameStart;
+			session.stageNanos[0] += t1 - frameStart;
+			session.stageNanos[1] += t2 - t1;
+			session.stageNanos[2] += t3 - t2;
+			session.stageNanos[3] += frameEnd - t3;
 			session.frameHashes[frame] = sink.frameHash() ^ target.callHash;
 			session.frameVertices[frame] = sink.vertices();
 			session.frameStates[frame] = target.elements.size();

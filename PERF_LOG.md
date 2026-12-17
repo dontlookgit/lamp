@@ -1,0 +1,66 @@
+# Lamp performance log
+
+Goal: make Lamp's per-frame CPU cost ~100x smaller without changing its output.
+
+## Benchmark
+
+`./gradlew :fabric-mod:frameBenchmark --args="bench 21"` (JDK 25, `-Xms1g -Xmx1g`).
+
+- **Workload** (`FrameBenchmark`): a six-category ClickGUI, 300x500 windows, 24 collapsible
+  modules per window (toggle, slider, dropdown, sometimes keybind/color picker/description), about
+  900 widgets; viewport 960x540 GUI units at GUI scale 2. A scripted 600-frame (10 s at 60 fps)
+  session moves the pointer every frame and scrolls, expands a section, drags a slider, toggles,
+  types into a search field, drags a window and runs two animated theme switches.
+- **Timed per frame**: theme + window `update`, `WindowManager.layout()` + `applyClip()`,
+  `WidgetTreeRenderer.render` into GUI element states through the production `UiRenderer`, and
+  `buildVertices` of every emitted state into a BufferBuilder-like int-array sink. That is all
+  Lamp-owned per-frame CPU work; Minecraft's own sorting and GPU upload are excluded.
+- **Runs**: 8 warm-up sessions, then 21 measured sessions. Reported: median per-frame time over the
+  measured sessions, min/max, and the median per-session p99 frame. Every session builds a new scene
+  and parses a new font, so no cache survives from one run to the next.
+- The benchmark talks to the renderer through `GuiTarget`, a package-private seam added for this
+  work. In game, `GraphicsGuiTarget` forwards to `GuiGraphicsExtractor`.
+
+## Correctness
+
+`GoldenOutputTest` (part of `./gradlew build`), captured from the pre-optimisation code:
+
+- `golden-frames.txt`: for each of the 600 frames, an order-sensitive hash of every GUI state's
+  class, pipeline, scissor and bounds, every vertex attribute's exact bits, and every scissor, fill
+  or vanilla-text call. It also records vertex and state counts.
+- `golden-text.txt`: 31 strings (wrapping, newlines, combining marks, RTL, mixed Bidi, emoji,
+  flags, symbol fallbacks, ellipsis) x 3 sizes x 4 widths x 3 line limits x 3 alignments
+  x 2 ellipsis modes = 6,696 layouts, every quad's float bits.
+
+Both must stay bit-identical after every change.
+
+## Baseline (commit 4672fd0)
+
+| stage | us/frame |
+|---|---|
+| update | 7.3 |
+| layout + clip | 92.5 |
+| render (states) | 145 |
+| buildVertices (+ sink) | 131 |
+| **frame (median)** | **375** (runs: 352 to 462) |
+
+324 GUI states and 6,996 vertices per frame (final frame).
+
+Profile (JFR, inclusive): `TextLayouter.layout` 26%, sink writes 23%, `WindowManager.layout` 23%
+(of which `Slider.measure` -> `String.format` 9.5%), `MsdfTextState.buildVertices` excluding the sink
+about 3%, `SdfRectState.buildVertices` 7%. Allocation is dominated by boxed `Long` kerning keys (17%),
+`TextQuad` (12%) and `Constraints`/`Size`/`Rect` (17%).
+
+Pre-existing bug found while setting up: `UiRenderer.pushClip` threw an NPE when a nested clip did
+not intersect its parent, because `ScreenRectangle.intersection` returns null. This happens when a
+collapsible section's content is scrolled out of view. Fixed in the setup commit.
+
+## Experiments
+
+### E1: memoise text runs (level 2, avoid repeated work). KEPT
+- Hypothesis: almost every string is laid out again, unchanged, every frame. `TextLayouter.layout`
+  is pure and returns an immutable `TextLayout`, so memoising on (font identity, text, size,
+  maxWidth, maxLines, align, ellipsis) removes about 26% of the frame.
+- Change: `TextRunCache`, a bounded 4096-entry LRU that also caches the "can MSDF render this"
+  check.
+- Result: render 145 -> 44 us; **frame 375 -> 266 us** (1.41x). Golden identical.

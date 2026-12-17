@@ -8,7 +8,6 @@ import dev.dontlook.lamp.ui.core.render.SpriteRegion;
 import dev.dontlook.lamp.ui.core.render.SpriteSkin;
 import dev.dontlook.lamp.ui.core.text.MsdfFont;
 import dev.dontlook.lamp.ui.core.text.TextAlign;
-import dev.dontlook.lamp.ui.core.text.TextLayouter;
 import dev.dontlook.lamp.ui.core.text.TextMetrics;
 import dev.dontlook.lamp.ui.core.theme.ThemeTokens;
 import dev.dontlook.lamp.ui.core.widget.Slider;
@@ -368,12 +367,13 @@ public final class UiRenderer {
 			return;
 		}
 
-		if (!fontCanRender(font, value) && roundedClip == null) {
+		TextAlign alignment = align == null ? TextAlign.LEFT : align;
+		TextRunCache.Run run = TextRunCache.get(font, value, size, maxWidth, maxLines, alignment, ellipsis);
+		if (!run.msdfRenderable() && roundedClip == null) {
 			text(value, Math.round(x), Math.round(y), argb);
 			return;
 		}
-		TextAlign alignment = align == null ? TextAlign.LEFT : align;
-		var layout = TextLayouter.layout(font, value, size, maxWidth, maxLines, alignment, ellipsis);
+		var layout = run.layout();
 		if (layout.quads().isEmpty()) {
 			return;
 		}
@@ -405,17 +405,6 @@ public final class UiRenderer {
 
 	private void endTextBatch() {
 		textBatch = null;
-	}
-
-	private static boolean fontCanRender(MsdfFont font, String value) {
-		for (int i = 0; i < value.length(); ) {
-			int codepoint = value.codePointAt(i);
-			if (!font.canRender(codepoint)) {
-				return false;
-			}
-			i += Character.charCount(codepoint);
-		}
-		return true;
 	}
 
 	/** Draws an animated toggle using colours from the current theme tokens. */
