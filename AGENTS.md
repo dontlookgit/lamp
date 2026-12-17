@@ -33,6 +33,13 @@ Gradle wrapper `9.8.2`, Java 25. First build downloads Minecraft/assets (network
   ClickGUI session through the real renderer (`GuiTarget` seam). `GoldenOutputTest` pins every frame's
   vertex stream and a TextLayouter corpus bit-for-bit. For an intentional output change, regenerate with
   `./gradlew :fabric-mod:test -Dlamp.golden.write=true`. History and options are in `PERF_LOG.md`.
+- Window surfaces: `WidgetTreeRenderer` composites each unchanged window from a cached texture
+  (`WindowSurface`, drawn by the `WindowSurfaceRenderer` PiP renderer). Widgets must call
+  `invalidate()` on any visual or layout change; the input routers already do for routed events.
+  Custom widget classes keep their window uncached and always laid out unless they override
+  `renderCacheSafe()`. Off: `-Dlamp.ui.cache=false` / `LAMP_UI_CACHE=false`. Check for missed
+  invalidations: `-Dlamp.ui.cache.verify=true` / `LAMP_UI_CACHE_VERIFY=true`, or headless
+  `frameBenchmark --args="verify"`; `--args="surfaces 15"` benchmarks the cached path.
 - No linter/formatter task. Match surrounding style (tabs, 4-column continuation).
 
 ## Rendering gotchas (hard-earned)

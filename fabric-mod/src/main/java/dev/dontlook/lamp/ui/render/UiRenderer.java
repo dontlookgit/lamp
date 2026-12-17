@@ -16,6 +16,7 @@ import dev.dontlook.lamp.ui.render.text.MsdfTextState;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.resources.Identifier;
+import org.joml.Matrix3x2f;
 
 import java.util.ArrayDeque;
 import java.util.Deque;
@@ -25,13 +26,15 @@ import java.util.Deque;
  * submits SDF rectangles. The full widget-oriented renderer grows from here.
  */
 public final class UiRenderer {
-	private final GuiTarget target;
+	private GuiTarget target;
+	private CapturingGuiTarget capture;
 	private final float scale;
 	private final Deque<ClipFrame> clips = new ArrayDeque<>();
 	private ScreenRectangle clip;
 	private RoundedClip roundedClip;
 	private MsdfTextState textBatch;
 	private static final FrameStats FRAME_STATS = new FrameStats();
+	private static final Matrix3x2f IDENTITY = new Matrix3x2f();
 
 	private record ClipFrame(ScreenRectangle scissor, RoundedClip roundedClip) {
 	}
@@ -65,6 +68,73 @@ public final class UiRenderer {
 
 	public static void endFrame() {
 		FRAME_STATS.end();
+	}
+
+	/**
+	 * Whether windows may be drawn through {@link WindowSurface}s right now:
+	 * not already capturing, no transform and no enclosing clip.
+	 */
+	public boolean surfacesSupported() {
+		return target != capture && clip == null && roundedClip == null && IDENTITY.equals(target.pose());
+	}
+
+	/** True when {@code surface} holds this window's drawing for these inputs. */
+	public boolean surfaceMatches(WindowSurface surface, long revision, ThemeTokens tokens) {
+		return surface.matches(
+			revision, tokens, scale, target.windowGuiScale(), target.guiWidth(), target.guiHeight()
+		);
+	}
+
+	/** Composites {@code surface} without redrawing anything. */
+	public void compositeSurface(WindowSurface surface) {
+		endTextBatch();
+		if (!surface.empty()) {
+			target.addWindowSurface(surface);
+		}
+	}
+
+	/** Starts recording a window's drawing for {@link #endSurface}. */
+	public void beginSurface() {
+		endTextBatch();
+		if (capture == null) {
+			capture = new CapturingGuiTarget();
+		}
+		capture.begin(target);
+		target = capture;
+	}
+
+	/** Hash of what was recorded since {@link #beginSurface()}, or 0 if uncacheable. */
+	public long surfaceCaptureHash() {
+		endTextBatch();
+		return capture.cacheable() ? StateStreamHash.of(capture.states()) : 0L;
+	}
+
+	/** Drops the recording and composites the surface as it was. */
+	public void discardSurface(WindowSurface surface) {
+		endTextBatch();
+		target = capture.delegate();
+		capture.clear();
+		compositeSurface(surface);
+	}
+
+	/**
+	 * Ends a recording. A recording of Lamp states only becomes the surface's
+	 * new drawing; anything else is submitted directly, in order, as usual.
+	 */
+	public void endSurface(WindowSurface surface, long revision, ThemeTokens tokens, boolean hash) {
+		endTextBatch();
+		target = capture.delegate();
+		if (!capture.cacheable()) {
+			surface.invalidate();
+			capture.replay();
+			return;
+		}
+		surface.store(
+			revision, tokens, scale, target.windowGuiScale(), target.guiWidth(), target.guiHeight(),
+			capture.states(), hash
+		);
+		capture.clear();
+		compositeSurface(surface);
 	}
 
 	public float scale() {

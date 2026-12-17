@@ -30,6 +30,12 @@ interface GuiTarget {
 
 	void addGuiElement(GuiElementRenderState state);
 
+	/**
+	 * Composites a cached window drawing. If {@link WindowSurface#redrawPending()}
+	 * is set its captured states must be drawn into the surface first.
+	 */
+	void addWindowSurface(WindowSurface surface);
+
 	void enableScissor(int left, int top, int right, int bottom);
 
 	void disableScissor();

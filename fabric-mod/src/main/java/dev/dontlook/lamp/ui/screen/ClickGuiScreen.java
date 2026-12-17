@@ -285,6 +285,7 @@ public final class ClickGuiScreen extends Screen {
 			router.accessibility().removeListener(narratorBridge);
 			accessibilityAttached = false;
 		}
+		renderer.close();
 		super.removed();
 	}
 

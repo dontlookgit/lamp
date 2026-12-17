@@ -1,5 +1,7 @@
 package dev.dontlook.lamp;
 
+import dev.dontlook.lamp.ui.render.WindowSurfaceRenderer;
+import net.fabricmc.fabric.api.client.rendering.v1.PictureInPictureRendererRegistry;
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.dontlook.lamp.ui.core.config.ConfigStore;
 import dev.dontlook.lamp.ui.core.config.UiConfig;
@@ -47,6 +49,7 @@ public final class LampClient implements ClientModInitializer {
 	@Override
 	public void onInitializeClient() {
 		LampPipelines.init();
+		PictureInPictureRendererRegistry.register(context -> new WindowSurfaceRenderer());
 		LampSpriteAssets.initialize();
 		LampIcons.defaults().exportTo(LampSpriteAssets.registry());
 		LampWorldRenderer.initialize();

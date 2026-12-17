@@ -54,6 +54,11 @@ final class GraphicsGuiTarget implements GuiTarget {
 	}
 
 	@Override
+	public void addWindowSurface(WindowSurface surface) {
+		access.lamp$getGuiRenderState().addPicturesInPictureState(new WindowSurfaceRenderState(surface));
+	}
+
+	@Override
 	public void enableScissor(int left, int top, int right, int bottom) {
 		graphics.enableScissor(left, top, right, bottom);
 	}

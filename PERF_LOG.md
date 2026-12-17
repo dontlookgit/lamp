@@ -228,3 +228,101 @@ this must happen every frame.
 | D. Parallel per-window layout/render | User widget `measure`/`arrange` would run on worker threads | Estimated <=1.3x |
 | E. SDF border in the shader instead of a second quad | Vertex and shader output change | Estimated ~1.05-1.1x |
 | F. Mutable/pooled `Constraints`/`Size`/`Rect` | Public API change | <5% (GC diagnostic) |
+
+## Phase 2: option A prototype (approved: output change + change tracking)
+
+### Hypothesis
+503 of 600 scripted frames are identical to the previous frame, and most changing frames touch one
+window. If each window is drawn into its own cached texture and only redrawn when it changes, a clean
+window costs one composite quad, and a frame costs roughly one window's work instead of six.
+
+### E8: change tracking + incremental layout (ui-core, level 1/2). KEPT
+- `Widget.invalidate()` bumps a revision counter on the tree root (the `Window`); `revision()` reads it.
+  Built-in widgets call it from every public mutator and focus callback. Hover setters, `Window`
+  chrome/frame setters and `visible`/`enabled` only fire on an actual change.
+- Choke points cover internal state changes: `UiInputRouter` invalidates every window on discrete
+  events (press, release, scroll, key, char, preedit, focus traversal) and the captured widget/window
+  on drags. `HoverRouter` now touches hover state only when the hovered widget changes (it used to
+  clear and re-set it on every move). Animations invalidate while their animator runs. Overlays
+  invalidate their owner on open/close.
+- `WindowManager.layout()/applyClip()` skip a window whose revision, frame and viewport are
+  unchanged (`incrementalLayout(false)` restores the old behaviour). Windows holding a widget class
+  that is not on Lamp's built-in list (`Widget.renderCacheSafe()`) are always laid out.
+- Evidence: golden frames and golden text still match bit-for-bit with incremental layout on, which
+  checks the skip over all 600 frames. Layout + clip went from 45 to 4 us per frame.
+- Tests: `RevisionTrackingTest` (scoping, unchanged setters/hover, animation, input, layout skip,
+  custom widgets).
+
+### E9: per-window offscreen surfaces (fabric-mod, level 7). KEPT (prototype)
+- `WidgetTreeRenderer` keeps a `WindowSurface` per window. If the window's revision, theme tokens,
+  user scale, GUI scale and screen size all match, it submits only the composite. Otherwise
+  `UiRenderer` records the window through `CapturingGuiTarget`. A pure Lamp-state recording becomes
+  the surface's new drawing. A recording containing any vanilla call (fill, blit, vanilla text) is
+  replayed directly, in order, and stays uncached.
+- `WindowSurfaceRenderer` is a Fabric `PictureInPictureRenderer`. In `GuiRenderer.prepare` it draws
+  the captured states into an RGBA8 texture covering the states' integer GUI bounds (+2), using the
+  states' own pipelines, the GUI projection and a translation. Vertex positions stay in screen GUI
+  units, so the shaders' absolute rounded-clip maths is unchanged. Scissors are remapped into
+  texture space. It then adds one `TEXTURED_PREMULTIPLIED_ALPHA` blit. Translucent blending onto a
+  cleared target leaves premultiplied colour, so compositing matches direct drawing up to 8-bit
+  rounding. The PiP layer sits above whatever it overlaps, as the window's states did.
+- Switches: `-Dlamp.ui.cache=false` / `LAMP_UI_CACHE=false` turn it off.
+  `-Dlamp.ui.cache.verify=true` / `LAMP_UI_CACHE_VERIFY=true` re-capture every window that would be
+  reused, compare the hash of its full state and vertex stream with the cached one, and log and
+  redraw on a mismatch.
+- Benchmark: `frameBenchmark --args="surfaces N"` runs the same session through surfaces. A dirty
+  window's states are tessellated into the same sink (the CPU part of the offscreen redraw), and a
+  clean one writes 4 composite vertices. `--args="verify"` runs the verify mode headlessly.
+
+### Correctness evidence
+- Headless verify, full 600-frame script: 2,999 reused window-frames re-checked, **0 stale**. 601
+  redraws (3,600 window-frames in total).
+- In game (`LAMP_SPIKE=clickgui`, 854x480, GUI scale 2), cached vs direct screenshots:
+  - Vulkan: 275 of 409,920 pixels differ, all by exactly 1/255 (premultiplied rounding).
+  - OpenGL: the same 275 pixels, again 1/255.
+  - The cached Vulkan and OpenGL images are bit-identical to each other.
+  - Verify mode was on for the cached runs: no stale surfaces and no errors.
+  - One OpenGL direct run differed around the toggle because the real OS cursor was hovering it.
+    A rerun matched.
+- `./gradlew build` passes (ui-core tests, golden frames, golden text).
+
+### Result (interleaved A/B, 5 rounds x 11 sessions, separate JVMs)
+| variant | median of round medians | per-round range | vs baseline | vs phase 1 |
+|---|---|---|---|---|
+| baseline (4672fd0) | **284.9 us** | 273.5-289.7 | 1x | |
+| phase 1 final (db70cfb) | 132.5 us | 130.9-137.7 | 2.2x | 1x |
+| + E8 change tracking, direct drawing | 104.0 us | 103.0-107.8 | 2.7x | 1.27x |
+| + E9 window surfaces | **31.0 us** | 29.6-31.8 | **9.2x** | **4.3x** |
+
+Standalone 15-session runs by stage (direct with E8 vs surfaces):
+
+| stage | direct us | surfaces us |
+|---|---|---|
+| update | 3.9 | 3.3 |
+| layout + clip | 4.3 | 4.6 |
+| render (states / capture) | 26.0 | 8.6 |
+| buildVertices / redraw + composite | 70.5 | 12.5 |
+| frame | 104.7 | 29.0 |
+| p99 frame | 209 | 192 |
+
+### Why it lands at ~9x and not the 30-60x estimated
+- On average one window still redraws every frame (601 redraws / 600 frames):
+  - two theme transitions redraw all six windows for about 40 frames each;
+  - the window drag, the slider drag and the typing burst;
+  - every hover change, which redraws the whole window to recolour one widget.
+- A redraw costs about a sixth of a direct frame (~17 us). That is now most of the 31 us. p99 is
+  unchanged, because theme-transition frames redraw everything.
+
+### Not measured here
+- GPU time. Each redraw adds a render pass and an upload, and each frame composites six
+  window-sized quads (the same pixel coverage as drawing the windows directly).
+- Texture memory: about 4 * w * h * guiScale^2 bytes per window. That is ~2.9 MB per 340x540
+  window at GUI scale 2, about 18 MB for this scene, and four times that at GUI scale 4.
+
+### Next steps (estimates)
+| step | idea | estimate |
+|---|---|---|
+| Finer dirty regions | Cache per collapsible section, or redraw only the dirty widget's rect into the surface with a scissor, so hover or toggle changes cost one widget, not one window | 31 -> ~12-15 us (~20x over baseline) |
+| Theme transitions without redraw | Draw with token indices and resolve colours at composite time, or cross-fade two cached surfaces | Removes the all-window redraws; mostly helps p99 |
+| Skip idle `update()` walks | Windows with no running animation skip the tree walk | ~3 us |
+| HUD pinned windows | `renderPinned` still draws directly | Same gain for pinned HUD windows |

@@ -76,7 +76,16 @@ public final class FrameBenchmark {
 		String mode = args.length == 0 ? "bench" : args[0];
 		switch (mode) {
 			case "bench" -> bench(args.length > 1 ? Integer.parseInt(args[1]) : 15,
-				args.length > 2 && args[2].equals("xor") ? new XorSink() : new BufferSink());
+				args.length > 2 && args[2].equals("xor") ? new XorSink() : new BufferSink(), false);
+			case "surfaces" -> bench(args.length > 1 ? Integer.parseInt(args[1]) : 15, new BufferSink(), true);
+			case "verify" -> {
+				Session session = runSession(new HashSink(), true, true);
+				System.out.printf("surface verify: %d reused window-frames re-checked, %d stale, %d redraws%n",
+					session.verified, session.mismatches, session.redraws);
+				if (session.mismatches != 0) {
+					System.exit(1);
+				}
+			}
 			case "golden-write" -> {
 				Files.createDirectories(GOLDEN.getParent());
 				Files.writeString(GOLDEN, String.join("\n", goldenLines()) + "\n");
@@ -187,7 +196,7 @@ public final class FrameBenchmark {
 		MsdfFont font = loadFont();
 		Scene scene = new Scene();
 		BenchTarget target = new BenchTarget(font);
-		WidgetTreeRenderer renderer = new WidgetTreeRenderer();
+		WidgetTreeRenderer renderer = new WidgetTreeRenderer().surfaces(false);
 		SdfRectState composite = new SdfRectState();
 		List<GuiElementRenderState> previous = new ArrayList<>();
 		float dt = 1.0f / 60.0f;
@@ -229,17 +238,17 @@ public final class FrameBenchmark {
 		return total;
 	}
 
-	static void bench(int runs, Sink sink) {
+	static void bench(int runs, Sink sink, boolean surfaces) {
 		int warmup = 8;
 		long[] totals = new long[runs];
 		long[] p99s = new long[runs];
 		long[][] stages = new long[4][runs];
 		for (int i = 0; i < warmup; i++) {
-			runSession(sink);
+			runSession(sink, surfaces, false);
 		}
 		Session last = null;
 		for (int r = 0; r < runs; r++) {
-			Session session = runSession(sink);
+			Session session = runSession(sink, surfaces, false);
 			totals[r] = session.totalNanos;
 			long[] sorted = session.frameNanos.clone();
 			Arrays.sort(sorted);
@@ -263,6 +272,10 @@ public final class FrameBenchmark {
 			median(p99s) / 1000.0,
 			last.frameStates[FRAMES - 1], last.frameVertices[FRAMES - 1], sink.checksum()
 		);
+		if (surfaces) {
+			System.out.printf("  window surfaces: %d redraws in %d frames (%.2f per frame)%n",
+				last.redraws, FRAMES, last.redraws / (double) FRAMES);
+		}
 		String[] names = {"update", "layout+clip", "render(states)", "buildVertices"};
 		for (int s = 0; s < 4; s++) {
 			System.out.printf("  %-15s %8.2f us/frame%n", names[s], median(stages[s]) / 1000.0 / FRAMES);
@@ -284,6 +297,9 @@ public final class FrameBenchmark {
 		final int[] frameStates = new int[FRAMES];
 		final long[] stageNanos = new long[4];
 		long totalNanos;
+		long redraws;
+		long verified;
+		long mismatches;
 	}
 
 	static MsdfFont loadFont() {
@@ -299,10 +315,20 @@ public final class FrameBenchmark {
 
 	/** Builds a fresh scene and font (nothing is shared across runs) and plays the scripted session. */
 	static Session runSession(Sink sink) {
+		return runSession(sink, false, false);
+	}
+
+	/**
+	 * With {@code surfaces}, windows go through {@link WindowSurface}s: an unchanged
+	 * window costs one composite quad, a changed one is captured and its states are
+	 * tessellated into the sink exactly as the direct path does (standing in for the
+	 * offscreen redraw).
+	 */
+	static Session runSession(Sink sink, boolean surfaces, boolean verify) {
 		MsdfFont font = loadFont();
 		Scene scene = new Scene();
 		BenchTarget target = new BenchTarget(font);
-		WidgetTreeRenderer renderer = new WidgetTreeRenderer();
+		WidgetTreeRenderer renderer = new WidgetTreeRenderer().surfaces(surfaces).verifySurfaces(verify);
 		Session session = new Session();
 		float dt = 1.0f / 60.0f;
 		long start = System.nanoTime();
@@ -340,6 +366,9 @@ public final class FrameBenchmark {
 			session.frameStates[frame] = target.elements.size();
 			target.callHash = 0;
 		}
+		session.redraws = target.redraws;
+		session.verified = renderer.verifiedWindowFrames();
+		session.mismatches = renderer.verifyMismatches();
 		session.totalNanos = 0;
 		for (long nanos : session.frameNanos) {
 			session.totalNanos += nanos;
@@ -543,6 +572,67 @@ public final class FrameBenchmark {
 		@Override
 		public void addGuiElement(GuiElementRenderState state) {
 			elements.add(state);
+		}
+
+		long redraws;
+
+		@Override
+		public void addWindowSurface(WindowSurface surface) {
+			elements.add(new SurfaceComposite(surface));
+		}
+
+		/** Headless stand-in for WindowSurfaceRenderer.prepare plus its composite blit. */
+		final class SurfaceComposite implements GuiElementRenderState {
+			private final WindowSurface surface;
+			private final ScreenRectangle bounds;
+
+			SurfaceComposite(WindowSurface surface) {
+				this.surface = surface;
+				this.bounds = new ScreenRectangle(
+					surface.x0(), surface.y0(), surface.x1() - surface.x0(), surface.y1() - surface.y0()
+				);
+			}
+
+			@Override
+			public void buildVertices(VertexConsumer out) {
+				if (surface.redrawPending()) {
+					redraws++;
+					if (Boolean.getBoolean("lamp.bench.trace")) {
+						System.out.println("redraw " + bounds);
+					}
+					List<GuiElementRenderState> states = surface.states();
+					for (int i = 0, n = states.size(); i < n; i++) {
+						GuiElementRenderState state = states.get(i);
+						((Sink) out).element(state);
+						state.buildVertices(out);
+					}
+					surface.redrawn();
+				}
+				out.addVertex(surface.x0(), surface.y0(), 0.0f).setUv(0.0f, 1.0f).setColor(-1);
+				out.addVertex(surface.x0(), surface.y1(), 0.0f).setUv(0.0f, 0.0f).setColor(-1);
+				out.addVertex(surface.x1(), surface.y1(), 0.0f).setUv(1.0f, 0.0f).setColor(-1);
+				out.addVertex(surface.x1(), surface.y0(), 0.0f).setUv(1.0f, 1.0f).setColor(-1);
+			}
+
+			@Override
+			public GuiPipeline pipeline() {
+				return null;
+			}
+
+			@Override
+			public TextureSetup textureSetup() {
+				return null;
+			}
+
+			@Override
+			public ScreenRectangle scissorArea() {
+				return null;
+			}
+
+			@Override
+			public ScreenRectangle bounds() {
+				return bounds;
+			}
 		}
 
 		@Override

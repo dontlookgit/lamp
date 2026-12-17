@@ -24,17 +24,74 @@ import dev.dontlook.lamp.ui.core.widget.Widget;
 import dev.dontlook.lamp.ui.core.widget.Window;
 import dev.dontlook.lamp.ui.core.window.Overlay;
 import dev.dontlook.lamp.ui.core.window.WindowManager;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.util.IdentityHashMap;
+import java.util.Iterator;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Draws the retained, already-arranged widget tree. Interaction remains in
  * ui-core; this class only maps semantic widget state to Lamp render calls.
  */
-public final class WidgetTreeRenderer {
+public final class WidgetTreeRenderer implements AutoCloseable {
+	private static final Logger LOGGER = LoggerFactory.getLogger("lamp");
+
+	private final Map<Window, WindowSurface> surfaces = new IdentityHashMap<>();
+	private boolean surfacesEnabled = !"false".equalsIgnoreCase(setting("lamp.ui.cache", "LAMP_UI_CACHE"));
+	private boolean verifySurfaces = "true".equalsIgnoreCase(setting("lamp.ui.cache.verify", "LAMP_UI_CACHE_VERIFY"));
+	private long frame;
+	private long verifiedFrames;
+	private long verifyMismatches;
+
+	private static String setting(String property, String environment) {
+		String value = System.getProperty(property);
+		return value != null ? value : System.getenv(environment);
+	}
+
+	/** Draws unchanged windows from cached textures ({@code -Dlamp.ui.cache=false} disables). */
+	public WidgetTreeRenderer surfaces(boolean enabled) {
+		surfacesEnabled = enabled;
+		if (!enabled) {
+			close();
+		}
+		return this;
+	}
+
+	/**
+	 * Re-captures every window that would be drawn from cache and checks its
+	 * state stream against the cached one ({@code -Dlamp.ui.cache.verify=true}).
+	 */
+	public WidgetTreeRenderer verifySurfaces(boolean enabled) {
+		verifySurfaces = enabled;
+		return this;
+	}
+
+	public long verifiedWindowFrames() {
+		return verifiedFrames;
+	}
+
+	public long verifyMismatches() {
+		return verifyMismatches;
+	}
+
 	public void render(UiRenderer ui, WindowManager windows, ThemeTokens tokens) {
+		frame++;
 		for (Window window : windows.windows()) {
 			if (window.visible()) {
-				window(ui, window, tokens);
+				cachedWindow(ui, window, tokens);
+			}
+		}
+		if (!surfaces.isEmpty()) {
+			Iterator<WindowSurface> it = surfaces.values().iterator();
+			while (it.hasNext()) {
+				WindowSurface surface = it.next();
+				if (surface.lastFrame != frame) {
+					surface.close();
+					it.remove();
+				}
 			}
 		}
 		for (Overlay overlay : windows.allOverlays()) {
@@ -50,6 +107,48 @@ public final class WidgetTreeRenderer {
 				window(ui, window, tokens);
 			}
 		}
+	}
+
+	@Override
+	public void close() {
+		for (WindowSurface surface : surfaces.values()) {
+			surface.close();
+		}
+		surfaces.clear();
+	}
+
+	private void cachedWindow(UiRenderer ui, Window window, ThemeTokens tokens) {
+		if (!surfacesEnabled || !ui.surfacesSupported()) {
+			window(ui, window, tokens);
+			return;
+		}
+		WindowSurface surface = surfaces.computeIfAbsent(window, key -> new WindowSurface());
+		surface.lastFrame = frame;
+		long revision = window.revision();
+		boolean reusable = ui.surfaceMatches(surface, revision, tokens);
+		if (reusable && !verifySurfaces) {
+			ui.compositeSurface(surface);
+			return;
+		}
+		// Capturing walks nothing extra; the safety walk only runs when redrawing.
+		if (!reusable && !window.subtreeCacheSafe()) {
+			surface.invalidate();
+			window(ui, window, tokens);
+			return;
+		}
+
+		ui.beginSurface();
+		window(ui, window, tokens);
+		if (reusable) {
+			verifiedFrames++;
+			if (ui.surfaceCaptureHash() == surface.contentHash()) {
+				ui.discardSurface(surface);
+				return;
+			}
+			verifyMismatches++;
+			LOGGER.warn("Lamp window surface for '{}' was stale at revision {}", window.id(), revision);
+		}
+		ui.endSurface(surface, revision, tokens, verifySurfaces);
 	}
 
 	private void overlay(UiRenderer ui, Overlay overlay, ThemeTokens tokens) {
