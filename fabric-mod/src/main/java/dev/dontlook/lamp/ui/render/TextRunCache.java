@@ -5,7 +5,7 @@ import dev.dontlook.lamp.ui.core.text.TextAlign;
 import dev.dontlook.lamp.ui.core.text.TextLayout;
 import dev.dontlook.lamp.ui.core.text.TextLayouter;
 
-import java.util.LinkedHashMap;
+import java.util.HashMap;
 import java.util.Map;
 
 /**
@@ -13,7 +13,7 @@ import java.util.Map;
  * inputs and returns an immutable {@link TextLayout}, so a run drawn again with the
  * same font, string and layout parameters reuses the earlier result. Retained UI
  * redraws nearly every string unchanged each frame, which made re-layout the largest
- * per-frame cost. Bounded LRU; keyed by font identity so a reloaded atlas never hits
+ * per-frame cost. Bounded approximate LRU; keyed by font identity so a reloaded atlas never hits
  * stale entries.
  */
 final class TextRunCache {
@@ -27,12 +27,11 @@ final class TextRunCache {
 	) {
 	}
 
-	private static final Map<Key, Run> RUNS = new LinkedHashMap<>(CAPACITY * 2, 0.75f, true) {
-		@Override
-		protected boolean removeEldestEntry(Map.Entry<Key, Run> eldest) {
-			return size() > CAPACITY;
-		}
-	};
+	// Two-generation approximate LRU: hits in the current map cost one HashMap lookup and
+	// no relinking; entries still used after a rollover are promoted from the previous map.
+	private static final Object LOCK = new Object();
+	private static Map<Key, Run> current = new HashMap<>();
+	private static Map<Key, Run> previous = new HashMap<>();
 
 	private TextRunCache() {
 	}
@@ -40,9 +39,14 @@ final class TextRunCache {
 	static Run get(MsdfFont font, String text, float size, float maxWidth, int maxLines, TextAlign align,
 				   boolean ellipsis) {
 		Key key = new Key(font, text, size, maxWidth, maxLines, align, ellipsis);
-		synchronized (RUNS) {
-			Run cached = RUNS.get(key);
+		synchronized (LOCK) {
+			Run cached = current.get(key);
 			if (cached != null) {
+				return cached;
+			}
+			cached = previous.remove(key);
+			if (cached != null) {
+				put(key, cached);
 				return cached;
 			}
 		}
@@ -50,10 +54,18 @@ final class TextRunCache {
 			canRender(font, text),
 			TextLayouter.layout(font, text, size, maxWidth, maxLines, align, ellipsis)
 		);
-		synchronized (RUNS) {
-			RUNS.put(key, run);
+		synchronized (LOCK) {
+			put(key, run);
 		}
 		return run;
+	}
+
+	private static void put(Key key, Run run) {
+		if (current.size() >= CAPACITY / 2) {
+			previous = current;
+			current = new HashMap<>();
+		}
+		current.put(key, run);
 	}
 
 	private static boolean canRender(MsdfFont font, String value) {

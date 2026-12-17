@@ -75,7 +75,8 @@ public final class FrameBenchmark {
 	public static void main(String[] args) throws Exception {
 		String mode = args.length == 0 ? "bench" : args[0];
 		switch (mode) {
-			case "bench" -> bench(args.length > 1 ? Integer.parseInt(args[1]) : 15);
+			case "bench" -> bench(args.length > 1 ? Integer.parseInt(args[1]) : 15,
+				args.length > 2 && args[2].equals("xor") ? new XorSink() : new BufferSink());
 			case "golden-write" -> {
 				Files.createDirectories(GOLDEN.getParent());
 				Files.writeString(GOLDEN, String.join("\n", goldenLines()) + "\n");
@@ -152,12 +153,11 @@ public final class FrameBenchmark {
 			median(samples) / 1000.0, recorder.count, recorder.vertices(), sink.checksum());
 	}
 
-	static void bench(int runs) {
+	static void bench(int runs, Sink sink) {
 		int warmup = 8;
 		long[] totals = new long[runs];
 		long[] p99s = new long[runs];
 		long[][] stages = new long[4][runs];
-		BufferSink sink = new BufferSink();
 		for (int i = 0; i < warmup; i++) {
 			runSession(sink);
 		}
@@ -643,6 +643,80 @@ public final class FrameBenchmark {
 		@Override
 		public VertexConsumer setLineWidth(float width) {
 			put(Float.floatToRawIntBits(width));
+			return this;
+		}
+	}
+
+	/** Cheapest non-eliminable consumer: folds every attribute into one register-like field. */
+	static final class XorSink extends Sink {
+		private long acc;
+		private int vertexCount;
+
+		@Override
+		void beginFrame() {
+			vertexCount = 0;
+		}
+
+		@Override
+		void element(GuiElementRenderState state) {
+			acc += state.hashCode();
+		}
+
+		@Override
+		long frameHash() {
+			return 0;
+		}
+
+		@Override
+		int vertices() {
+			return vertexCount;
+		}
+
+		@Override
+		long checksum() {
+			return acc;
+		}
+
+		@Override
+		public VertexConsumer addVertex(float x, float y, float z) {
+			vertexCount++;
+			acc = acc * 31 + Float.floatToRawIntBits(x) + Float.floatToRawIntBits(y) * 7 + Float.floatToRawIntBits(z);
+			return this;
+		}
+
+		@Override
+		public VertexConsumer setColor(int argb) {
+			acc = acc * 31 + argb;
+			return this;
+		}
+
+		@Override
+		public VertexConsumer setUv(float u, float v) {
+			acc = acc * 31 + Float.floatToRawIntBits(u) + Float.floatToRawIntBits(v) * 7;
+			return this;
+		}
+
+		@Override
+		public VertexConsumer setUv1(int u, int v) {
+			acc = acc * 31 + u + v * 7;
+			return this;
+		}
+
+		@Override
+		public VertexConsumer setUv2(int u, int v) {
+			acc = acc * 31 + u + v * 7;
+			return this;
+		}
+
+		@Override
+		public VertexConsumer setUv3(float u, float v) {
+			acc = acc * 31 + Float.floatToRawIntBits(u) + Float.floatToRawIntBits(v) * 7;
+			return this;
+		}
+
+		@Override
+		public VertexConsumer setLineWidth(float width) {
+			acc = acc * 31 + Float.floatToRawIntBits(width);
 			return this;
 		}
 	}

@@ -86,3 +86,10 @@ collapsible section's content is scrolled out of view. Fixed in the setup commit
 - Change: pack the clip Z/radius/WH once per state (text) or once per quad (rect) and pass the
   values in. The arithmetic is the same, so the bits are the same.
 - Result: buildVertices 145 -> 101 us; **frame ~255 -> 202 us**. Golden identical.
+
+### E4: cheaper text-run cache hits (level 4). KEPT
+- Hypothesis: the access-ordered `LinkedHashMap` relinks a node on every hit; about 600 hits per
+  frame were costing 8% of the frame in `TextRunCache.get`.
+- Change: a two-generation `HashMap` approximate LRU. Hits are one lookup; entries used after a
+  rollover are promoted from the previous generation.
+- Result: render 42 -> 38 us; frame ~185 us (noisy). Golden identical.
