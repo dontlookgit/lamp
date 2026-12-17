@@ -89,6 +89,7 @@ public final class FrameBenchmark {
 				}
 				System.out.println("Golden output identical (" + FRAMES + " frames)");
 			}
+			case "floor" -> floor();
 			case "profile" -> {
 				long end = System.nanoTime() + Long.parseLong(args.length > 1 ? args[1] : "30") * 1_000_000_000L;
 				while (System.nanoTime() < end) {
@@ -125,6 +126,30 @@ public final class FrameBenchmark {
 				+ " s=" + session.frameStates[i]);
 		}
 		return lines;
+	}
+
+	/**
+	 * Lower bound for the vertex stage: replays one frame's exact VertexConsumer call
+	 * sequence (recorded from the real states) into the same sink, with no Lamp code.
+	 */
+	static void floor() {
+		RecordingSink recorder = new RecordingSink();
+		runSession(recorder);
+		BufferSink sink = new BufferSink();
+		long[] samples = new long[200];
+		for (int i = 0; i < 2000 + samples.length; i++) {
+			long start = System.nanoTime();
+			for (int f = 0; f < 10; f++) {
+				sink.beginFrame();
+				recorder.replay(sink);
+			}
+			long elapsed = (System.nanoTime() - start) / 10;
+			if (i >= 2000) {
+				samples[i - 2000] = elapsed;
+			}
+		}
+		System.out.printf("sink-only replay of final frame: median %.2f us/frame (%d calls, %d vertices) chk=%d%n",
+			median(samples) / 1000.0, recorder.count, recorder.vertices(), sink.checksum());
 	}
 
 	static void bench(int runs) {
@@ -553,7 +578,7 @@ public final class FrameBenchmark {
 
 		@Override
 		void element(GuiElementRenderState state) {
-			ScreenRectangle s = state.scissorArea();
+			ScreenRectangle s = state == null ? null : state.scissorArea();
 			put(s == null ? -1 : s.left());
 		}
 
@@ -618,6 +643,108 @@ public final class FrameBenchmark {
 		@Override
 		public VertexConsumer setLineWidth(float width) {
 			put(Float.floatToRawIntBits(width));
+			return this;
+		}
+	}
+
+	/** Records the final frame's VertexConsumer calls as (opcode, a, b, c) for replay. */
+	static final class RecordingSink extends Sink {
+		int[] ops = new int[1 << 18];
+		int count;
+		int vertexCount;
+
+		private void rec(int op, int a, int b, int c) {
+			if (count * 4 + 4 > ops.length) {
+				ops = Arrays.copyOf(ops, ops.length * 2);
+			}
+			ops[count * 4] = op;
+			ops[count * 4 + 1] = a;
+			ops[count * 4 + 2] = b;
+			ops[count * 4 + 3] = c;
+			count++;
+		}
+
+		@Override
+		void beginFrame() {
+			count = 0;
+			vertexCount = 0;
+		}
+
+		@Override
+		void element(GuiElementRenderState state) {
+			ScreenRectangle s = state.scissorArea();
+			rec(0, s == null ? -1 : s.left(), 0, 0);
+		}
+
+		@Override
+		long frameHash() {
+			return 0;
+		}
+
+		@Override
+		int vertices() {
+			return vertexCount;
+		}
+
+		void replay(Sink sink) {
+			int[] o = ops;
+			for (int i = 0; i < count; i++) {
+				int a = o[i * 4 + 1];
+				int b = o[i * 4 + 2];
+				int c = o[i * 4 + 3];
+				switch (o[i * 4]) {
+					case 0 -> sink.element(null);
+					case 1 -> sink.addVertex(Float.intBitsToFloat(a), Float.intBitsToFloat(b), Float.intBitsToFloat(c));
+					case 2 -> sink.setColor(a);
+					case 3 -> sink.setUv(Float.intBitsToFloat(a), Float.intBitsToFloat(b));
+					case 4 -> sink.setUv1(a, b);
+					case 5 -> sink.setUv2(a, b);
+					case 6 -> sink.setUv3(Float.intBitsToFloat(a), Float.intBitsToFloat(b));
+					default -> sink.setLineWidth(Float.intBitsToFloat(a));
+				}
+			}
+		}
+
+		@Override
+		public VertexConsumer addVertex(float x, float y, float z) {
+			vertexCount++;
+			rec(1, Float.floatToRawIntBits(x), Float.floatToRawIntBits(y), Float.floatToRawIntBits(z));
+			return this;
+		}
+
+		@Override
+		public VertexConsumer setColor(int argb) {
+			rec(2, argb, 0, 0);
+			return this;
+		}
+
+		@Override
+		public VertexConsumer setUv(float u, float v) {
+			rec(3, Float.floatToRawIntBits(u), Float.floatToRawIntBits(v), 0);
+			return this;
+		}
+
+		@Override
+		public VertexConsumer setUv1(int u, int v) {
+			rec(4, u, v, 0);
+			return this;
+		}
+
+		@Override
+		public VertexConsumer setUv2(int u, int v) {
+			rec(5, u, v, 0);
+			return this;
+		}
+
+		@Override
+		public VertexConsumer setUv3(float u, float v) {
+			rec(6, Float.floatToRawIntBits(u), Float.floatToRawIntBits(v), 0);
+			return this;
+		}
+
+		@Override
+		public VertexConsumer setLineWidth(float width) {
+			rec(7, Float.floatToRawIntBits(width), 0, 0);
 			return this;
 		}
 	}

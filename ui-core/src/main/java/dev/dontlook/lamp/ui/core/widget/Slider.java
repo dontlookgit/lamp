@@ -27,6 +27,8 @@ public final class Slider extends Widget implements Focusable {
 	private final float step;
 	private final boolean integer;
 	private final int displayDecimals;
+	private String lastFormatted;
+	private int lastFormattedBits;
 
 	private float value;
 	private Consumer<Float> onChanged;
@@ -409,7 +411,14 @@ public final class Slider extends Widget implements Focusable {
 		if (integer) {
 			return Integer.toString(Math.round(formattedValue));
 		}
-		return String.format(Locale.ROOT, "%." + displayDecimals + "f", formattedValue);
+		// Measured and drawn every frame; String.format is pure for a fixed value and
+		// precision, so reuse the last result while the value is unchanged.
+		int bits = Float.floatToRawIntBits(formattedValue);
+		if (lastFormatted == null || bits != lastFormattedBits) {
+			lastFormatted = String.format(Locale.ROOT, "%." + displayDecimals + "f", formattedValue);
+			lastFormattedBits = bits;
+		}
+		return lastFormatted;
 	}
 
 	private static void validateRange(float min, float max, float step) {

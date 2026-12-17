@@ -64,3 +64,18 @@ collapsible section's content is scrolled out of view. Fixed in the setup commit
 - Change: `TextRunCache`, a bounded 4096-entry LRU that also caches the "can MSDF render this"
   check.
 - Result: render 145 -> 44 us; **frame 375 -> 266 us** (1.41x). Golden identical.
+
+### E2: memoise the slider's default value format (level 2). KEPT
+- Hypothesis: `Slider.measure` calls `formattedValue()`, which runs `String.format` every frame
+  for every slider (9.5% of baseline).
+- Change: `Slider.defaultFormat` reuses its last string while the value's float bits are
+  unchanged. Custom formatters are still called every time, because they may not be pure.
+- Result: layout 92 -> 54 us; **frame 266 -> ~255 us** (three runs: 258, 250, 264). Golden identical.
+- Note: this machine's run-to-run spread is 20-40% (GC plus background load), so only large
+  effects can be trusted.
+
+### Floor probe: sink-only replay
+- `frameBenchmark --args=floor` records the final frame's 38,264 `VertexConsumer` calls
+  (6,996 vertices) and replays them into the same `BufferSink` with no Lamp code: **89 us/frame**.
+  While the vertex stream must stay bit-identical (it feeds Minecraft's BufferBuilder), this cost is
+  fixed. From here on Lamp-owned time = frame - sink replay.
