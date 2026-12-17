@@ -79,3 +79,10 @@ collapsible section's content is scrolled out of view. Fixed in the setup commit
   (6,996 vertices) and replays them into the same `BufferSink` with no Lamp code: **89 us/frame**.
   While the vertex stream must stay bit-identical (it feeds Minecraft's BufferBuilder), this cost is
   fixed. From here on Lamp-owned time = frame - sink replay.
+
+### E3: hoist per-state constants out of the per-vertex path (levels 4 and 6). KEPT
+- Hypothesis: `MsdfTextState.vertex` and `SdfRectState.vertex` repacked the rounded clip for every
+  vertex (two or three `Math.round`/`clamp` chains and null checks, about 7,000 times per frame).
+- Change: pack the clip Z/radius/WH once per state (text) or once per quad (rect) and pass the
+  values in. The arithmetic is the same, so the bits are the same.
+- Result: buildVertices 145 -> 101 us; **frame ~255 -> 202 us**. Golden identical.

@@ -228,10 +228,12 @@ public final class SdfRectState implements GuiElementRenderState {
 		int activeMask = roundedClip == null ? 0 : 0xFF;
 		packedMisc |= packedRadius << 16 | activeMask << 24;
 
-		vertex(out, x, y, -halfW, -halfH, topColor, packedRadii, packedMisc, halfW, halfH);
-		vertex(out, x, y + h, -halfW, halfH, bottomColor, packedRadii, packedMisc, halfW, halfH);
-		vertex(out, x + w, y + h, halfW, halfH, bottomColor, packedRadii, packedMisc, halfW, halfH);
-		vertex(out, x + w, y, halfW, -halfH, topColor, packedRadii, packedMisc, halfW, halfH);
+		float clipZ = Float.intBitsToFloat(roundedClip == null ? 0 : roundedClip.packedXY());
+		float clipWH = Float.intBitsToFloat(roundedClip == null ? 0 : roundedClip.packedWidthHeight());
+		vertex(out, x, y, -halfW, -halfH, topColor, packedRadii, packedMisc, halfW, halfH, clipZ, clipWH);
+		vertex(out, x, y + h, -halfW, halfH, bottomColor, packedRadii, packedMisc, halfW, halfH, clipZ, clipWH);
+		vertex(out, x + w, y + h, halfW, halfH, bottomColor, packedRadii, packedMisc, halfW, halfH, clipZ, clipWH);
+		vertex(out, x + w, y, halfW, -halfH, topColor, packedRadii, packedMisc, halfW, halfH, clipZ, clipWH);
 	}
 
 	private void vertex(
@@ -240,18 +242,17 @@ public final class SdfRectState implements GuiElementRenderState {
 		float localX, float localY,
 		int color,
 		int packedRadii, int packedMisc,
-		float halfW, float halfH
+		float halfW, float halfH,
+		float clipZ, float clipWH
 	) {
-		int packedXY = roundedClip == null ? 0 : roundedClip.packedXY();
-		int packedWH = roundedClip == null ? 0 : roundedClip.packedWidthHeight();
 		pose.transformPosition(px, py, transformed);
-		out.addVertex(transformed.x, transformed.y, Float.intBitsToFloat(packedXY));
+		out.addVertex(transformed.x, transformed.y, clipZ);
 		out.setColor(color);
 		out.setUv(localX, localY);
 		out.setUv3(halfW, halfH);
 		out.setUv1(packedRadii & 0xFFFF, (packedRadii >>> 16) & 0xFFFF);
 		out.setUv2(packedMisc & 0xFFFF, (packedMisc >>> 16) & 0xFFFF);
-		out.setLineWidth(Float.intBitsToFloat(packedWH));
+		out.setLineWidth(clipWH);
 	}
 
 	private static int packU8(float value) {

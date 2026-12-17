@@ -173,17 +173,22 @@ public final class MsdfTextState implements GuiElementRenderState {
 
 	@Override
 	public void buildVertices(VertexConsumer out) {
+		// The rounded-clip attributes are constant for the whole state; pack them once.
+		float clipZ = Float.intBitsToFloat(roundedClip == null ? 0 : roundedClip.packedXY());
+		float clipRadius = roundedClip == null ? -1.0f : roundedClip.clampedRadius();
+		float clipWH = Float.intBitsToFloat(roundedClip == null ? 0 : roundedClip.packedWidthHeight());
 		for (Run run : runs) {
+			float pixelRange = run.pixelRange();
 			for (TextQuad quad : run.quads()) {
 				float x = (run.originX() + quad.x()) * scale;
 				float y = (run.originY() + quad.y()) * scale;
 				float right = x + quad.width() * scale;
 				float bottom = y + quad.height() * scale;
 
-				vertex(out, x, y, quad.u0(), quad.v0(), run.pixelRange());
-				vertex(out, x, bottom, quad.u0(), quad.v1(), run.pixelRange());
-				vertex(out, right, bottom, quad.u1(), quad.v1(), run.pixelRange());
-				vertex(out, right, y, quad.u1(), quad.v0(), run.pixelRange());
+				vertex(out, x, y, quad.u0(), quad.v0(), pixelRange, clipZ, clipRadius, clipWH);
+				vertex(out, x, bottom, quad.u0(), quad.v1(), pixelRange, clipZ, clipRadius, clipWH);
+				vertex(out, right, bottom, quad.u1(), quad.v1(), pixelRange, clipZ, clipRadius, clipWH);
+				vertex(out, right, y, quad.u1(), quad.v0(), pixelRange, clipZ, clipRadius, clipWH);
 			}
 		}
 	}
@@ -192,17 +197,15 @@ public final class MsdfTextState implements GuiElementRenderState {
 		VertexConsumer out,
 		float x, float y,
 		float u, float v,
-		float pixelRange
+		float pixelRange,
+		float clipZ, float clipRadius, float clipWH
 	) {
-		int packedXY = roundedClip == null ? 0 : roundedClip.packedXY();
-		float clipRadius = roundedClip == null ? -1.0f : roundedClip.clampedRadius();
-		int packedWH = roundedClip == null ? 0 : roundedClip.packedWidthHeight();
 		pose.transformPosition(x, y, transformed);
-		out.addVertex(transformed.x, transformed.y, Float.intBitsToFloat(packedXY));
+		out.addVertex(transformed.x, transformed.y, clipZ);
 		out.setColor(color);
 		out.setUv(u, v);
 		out.setUv3(pixelRange, clipRadius);
-		out.setLineWidth(Float.intBitsToFloat(packedWH));
+		out.setLineWidth(clipWH);
 	}
 
 	@Override
