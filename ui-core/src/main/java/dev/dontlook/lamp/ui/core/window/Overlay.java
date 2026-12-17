@@ -133,6 +133,7 @@ public class Overlay {
 			return;
 		}
 		open = false;
+		owner.invalidate();
 		content.visible(false);
 		if (onClosed != null) {
 			onClosed.run();

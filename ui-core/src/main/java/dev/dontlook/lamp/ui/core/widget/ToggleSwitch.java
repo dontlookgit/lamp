@@ -47,21 +47,25 @@ public final class ToggleSwitch extends Widget implements Focusable {
 	}
 
 	public ToggleSwitch onChanged(Consumer<Boolean> listener) {
+		invalidate();
 		onChanged = listener;
 		return this;
 	}
 
 	public ToggleSwitch text(String newText) {
+		invalidate();
 		text = newText == null ? "" : newText;
 		return this;
 	}
 
 	public ToggleSwitch fontSize(float newFontSize) {
+		invalidate();
 		fontSize = Math.max(1.0f, newFontSize);
 		return this;
 	}
 
 	public ToggleSwitch trackSize(float width, float height) {
+		invalidate();
 		trackWidth = Math.max(16.0f, width);
 		trackHeight = Math.max(10.0f, height);
 		knobInset = Math.min(knobInset, trackHeight * 0.25f);
@@ -69,6 +73,7 @@ public final class ToggleSwitch extends Widget implements Focusable {
 	}
 
 	public ToggleSwitch knobInset(float inset) {
+		invalidate();
 		knobInset = Math.clamp(inset, 0.0f, trackHeight * 0.4f);
 		return this;
 	}
@@ -90,11 +95,13 @@ public final class ToggleSwitch extends Widget implements Focusable {
 	 * User gestures call {@link #toggle()}, which also notifies the listener.
 	 */
 	public ToggleSwitch value(boolean newValue) {
+		invalidate();
 		setValue(newValue);
 		return this;
 	}
 
 	public void setValue(boolean newValue) {
+		invalidate();
 		if (value == newValue) {
 			return;
 		}
@@ -104,6 +111,7 @@ public final class ToggleSwitch extends Widget implements Focusable {
 
 	/** Toggles as a user gesture and notifies the change listener. */
 	public boolean toggle() {
+		invalidate();
 		if (!enabled()) {
 			return false;
 		}
@@ -127,6 +135,9 @@ public final class ToggleSwitch extends Widget implements Focusable {
 	}
 
 	public ToggleSwitch setHovered(boolean newHovered) {
+		if (hovered != newHovered) {
+			invalidate();
+		}
 		hovered = newHovered;
 		return this;
 	}
@@ -174,6 +185,7 @@ public final class ToggleSwitch extends Widget implements Focusable {
 
 	@Override
 	public boolean onPointerDown(PointerEvent event) {
+		invalidate();
 		if (!enabled()) {
 			return false;
 		}
@@ -183,6 +195,7 @@ public final class ToggleSwitch extends Widget implements Focusable {
 
 	@Override
 	public boolean onPointerUp(PointerEvent event) {
+		invalidate();
 		boolean wasPressed = pressed;
 		pressed = false;
 		if (!wasPressed) {
@@ -196,6 +209,7 @@ public final class ToggleSwitch extends Widget implements Focusable {
 
 	@Override
 	public boolean onKeyPressed(KeyInput event) {
+		invalidate();
 		if (!enabled() || event.repeat()) {
 			return false;
 		}
@@ -208,16 +222,21 @@ public final class ToggleSwitch extends Widget implements Focusable {
 
 	@Override
 	public void update(float deltaSeconds) {
-		position.update(deltaSeconds);
+		if (position.running()) {
+			position.update(deltaSeconds);
+			invalidate();
+		}
 	}
 
 	@Override
 	public void onFocusGained() {
+		invalidate();
 		focused = true;
 	}
 
 	@Override
 	public void onFocusLost() {
+		invalidate();
 		focused = false;
 		pressed = false;
 	}

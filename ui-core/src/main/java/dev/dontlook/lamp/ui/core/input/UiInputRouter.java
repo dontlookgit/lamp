@@ -66,6 +66,7 @@ public final class UiInputRouter {
 	}
 
 	public boolean mousePressed(PointerEvent event) {
+		invalidateWindows();
 		Overlay overlay = windows.topOverlayAt(event.x(), event.y());
 		if (overlay != null) {
 			return pressOverlay(overlay, event);
@@ -202,6 +203,12 @@ public final class UiInputRouter {
 	}
 
 	public boolean mouseDragged(PointerEvent event) {
+		if (pressed != null) {
+			pressed.invalidate();
+		}
+		if (pressedWindow != null) {
+			pressedWindow.invalidate();
+		}
 		if (overlayPressed) {
 			return pressed == null || pressed.onPointerDrag(event);
 		}
@@ -215,6 +222,7 @@ public final class UiInputRouter {
 	}
 
 	public boolean mouseReleased(PointerEvent event) {
+		invalidateWindows();
 		if (overlayPressed) {
 			if (pressed != null) {
 				pressed.onPointerUp(event);
@@ -239,6 +247,7 @@ public final class UiInputRouter {
 	}
 
 	public boolean scroll(PointerEvent event, float delta) {
+		invalidateWindows();
 		Overlay overlay = windows.topOverlayAt(event.x(), event.y());
 		if (overlay != null) {
 			overlay.scroll(event, delta);
@@ -261,6 +270,18 @@ public final class UiInputRouter {
 		return false;
 	}
 
+	/**
+	 * Discrete events are rare and can reach any window (focus moves, overlays
+	 * close, listeners update other widgets), so they conservatively mark every
+	 * window changed. Per-frame pointer moves go through {@link HoverRouter},
+	 * which only touches widgets whose hover state changes.
+	 */
+	private void invalidateWindows() {
+		for (Window window : windows.windows()) {
+			window.invalidate();
+		}
+	}
+
 	public boolean click(PointerEvent event) {
 		boolean down = mousePressed(event);
 		boolean up = mouseReleased(event);
@@ -268,6 +289,7 @@ public final class UiInputRouter {
 	}
 
 	public boolean keyPressed(KeyInput event) {
+		invalidateWindows();
 		Overlay overlay = windows.topOverlay();
 		if (overlay != null && overlay.keyPressed(event)) {
 			return true;
@@ -288,18 +310,22 @@ public final class UiInputRouter {
 	}
 
 	public boolean charTyped(int codePoint) {
+		invalidateWindows();
 		return focus.charTyped(codePoint);
 	}
 
 	public boolean preeditChanged(PreeditEvent event) {
+		invalidateWindows();
 		return event != null && focus.preeditChanged(event);
 	}
 
 	public boolean commitPreedit(String text) {
+		invalidateWindows();
 		return focus.commitPreedit(text);
 	}
 
 	public boolean cancelPreedit() {
+		invalidateWindows();
 		return focus.cancelPreedit();
 	}
 
@@ -309,6 +335,7 @@ public final class UiInputRouter {
 	 * used as the scope.
 	 */
 	public boolean traverseFocus(boolean backwards) {
+		invalidateWindows();
 		Widget root = traversalRoot();
 		if (root == null) {
 			return false;

@@ -18,6 +18,7 @@ public final class WindowManager {
 	private final List<Window> windows = new ArrayList<>();
 	private final List<Overlay> overlays = new ArrayList<>();
 	private Rect viewport = Rect.ZERO;
+	private boolean incrementalLayout = true;
 
 	private Window active;
 	private ResizeHandle activeHandle = ResizeHandle.NONE;
@@ -79,6 +80,7 @@ public final class WindowManager {
 		}
 		overlays.remove(overlay);
 		overlays.add(overlay);
+		overlay.owner().invalidate();
 		overlay.layout(viewport);
 		return overlay;
 	}
@@ -237,10 +239,25 @@ public final class WindowManager {
 		moving = false;
 	}
 
+	/**
+	 * Skips windows whose layout cannot have changed (same frame, nothing
+	 * invalidated since their last arrange) unless incremental layout is off.
+	 */
+	public void incrementalLayout(boolean value) {
+		incrementalLayout = value;
+	}
+
+	public boolean incrementalLayout() {
+		return incrementalLayout;
+	}
+
 	public void layout() {
 		for (Window window : windows) {
 			clampToViewport(window);
-			window.arrange(window.frame());
+			Rect frame = window.frame();
+			if (!incrementalLayout || window.needsArrange(frame)) {
+				window.arrange(frame);
+			}
 		}
 		for (Overlay overlay : overlays) {
 			overlay.layout(viewport);
@@ -249,7 +266,9 @@ public final class WindowManager {
 
 	public void applyClip() {
 		for (Window window : windows) {
-			window.applyClip(viewport);
+			if (!incrementalLayout || window.needsClip(viewport)) {
+				window.applyClip(viewport);
+			}
 		}
 		for (Overlay overlay : overlays) {
 			overlay.layout(viewport);

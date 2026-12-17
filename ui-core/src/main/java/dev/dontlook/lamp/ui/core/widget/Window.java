@@ -47,6 +47,12 @@ public class Window extends Widget {
 	private boolean closeRequested;
 	private Runnable onClose;
 
+	private long arrangedRevision = -1L;
+	private boolean arrangedCacheSafe;
+	private Rect arrangedBounds;
+	private long clippedRevision = -1L;
+	private Rect clippedWith;
+
 	public Window(String id, String title, float width, float height) {
 		super(id);
 		this.title = title;
@@ -72,6 +78,7 @@ public class Window extends Widget {
 
 	public <T extends Widget> T add(T child) {
 		body.add(child);
+		invalidate();
 		return child;
 	}
 
@@ -85,10 +92,15 @@ public class Window extends Widget {
 		if (!collapsed) {
 			expandedHeight = height;
 		}
-		frame = new Rect(value.x(), value.y(), width, height);
+		Rect next = new Rect(value.x(), value.y(), width, height);
+		if (!next.equals(frame)) {
+			invalidate();
+		}
+		frame = next;
 	}
 
 	public Window setPosition(float x, float y) {
+		invalidate();
 		frame = new Rect(x, y, frame.width(), frame.height());
 		return this;
 	}
@@ -167,7 +179,11 @@ public class Window extends Widget {
 	}
 
 	public Window setHoveredChrome(ChromePart part) {
-		hoveredChrome = part == null ? ChromePart.NONE : part;
+		ChromePart next = part == null ? ChromePart.NONE : part;
+		if (next != hoveredChrome) {
+			invalidate();
+		}
+		hoveredChrome = next;
 		return this;
 	}
 
@@ -198,12 +214,14 @@ public class Window extends Widget {
 			return false;
 		}
 		pressedChrome = part;
+		invalidate();
 		return true;
 	}
 
 	public boolean releaseChrome(float x, float y) {
 		ChromePart pressed = pressedChrome;
 		pressedChrome = ChromePart.NONE;
+		invalidate();
 		setHoveredChrome(x, y);
 		if (pressed == ChromePart.NONE) {
 			return false;
@@ -217,6 +235,7 @@ public class Window extends Widget {
 	public boolean cancelChromePress() {
 		boolean hadPress = pressedChrome != ChromePart.NONE;
 		pressedChrome = ChromePart.NONE;
+		invalidate();
 		return hadPress;
 	}
 
@@ -256,6 +275,7 @@ public class Window extends Widget {
 	}
 
 	public Window headerHeight(float value) {
+		invalidate();
 		headerHeight = Math.max(12.0f, value);
 		return this;
 	}
@@ -265,6 +285,7 @@ public class Window extends Widget {
 	}
 
 	public Window padding(Insets value) {
+		invalidate();
 		padding = value;
 		return this;
 	}
@@ -274,6 +295,7 @@ public class Window extends Widget {
 	}
 
 	public Window minSize(float width, float height) {
+		invalidate();
 		minSize = new Size(width, height);
 		return this;
 	}
@@ -287,6 +309,7 @@ public class Window extends Widget {
 			return;
 		}
 		collapsed = value;
+		invalidate();
 		if (collapsed) {
 			expandedHeight = frame.height();
 			frame = frame.withHeight(headerHeight);
@@ -300,6 +323,7 @@ public class Window extends Widget {
 	}
 
 	public Window setPinned(boolean value) {
+		invalidate();
 		pinned = value;
 		return this;
 	}
@@ -332,6 +356,7 @@ public class Window extends Widget {
 	}
 
 	public Window resizable(boolean value) {
+		invalidate();
 		resizable = value;
 		return this;
 	}
@@ -358,8 +383,59 @@ public class Window extends Widget {
 		return measuredSize;
 	}
 
+	/**
+	 * Whether {@link #arrange(Rect)} with these bounds could change anything:
+	 * false once the window was arranged with equal bounds and nothing under it
+	 * invalidated since. Always true while the window holds a widget that does
+	 * not report its changes (see {@link Widget#renderCacheSafe()}).
+	 */
+	public boolean needsArrange(Rect newBounds) {
+		return !arrangedCacheSafe || arrangedRevision != revision() || !newBounds.equals(arrangedBounds);
+	}
+
+	/** Like {@link #needsArrange(Rect)} for {@link #applyClip(Rect)}. */
+	public boolean needsClip(Rect clip) {
+		return !arrangedCacheSafe || clippedRevision != revision() || !clip.equals(clippedWith);
+	}
+
+	/**
+	 * Whether every widget in this window reports its changes through
+	 * {@link Widget#invalidate()}, so the window may be drawn from cache.
+	 */
+	public boolean subtreeCacheSafe() {
+		return cacheSafe(this);
+	}
+
+	private static boolean cacheSafe(Widget widget) {
+		if (!widget.renderCacheSafe()) {
+			return false;
+		}
+		boolean[] safe = {true};
+		widget.forEachChild(child -> {
+			if (safe[0] && !cacheSafe(child)) {
+				safe[0] = false;
+			}
+		});
+		return safe[0];
+	}
+
+	@Override
+	void forEachChild(java.util.function.Consumer<Widget> visitor) {
+		visitor.accept(body);
+	}
+
 	@Override
 	public void arrange(Rect newBounds) {
+		arrangeContent(newBounds);
+		// Changes made while arranging belong to this layout, not to the next one.
+		arrangedRevision = revision();
+		arrangedBounds = newBounds;
+		// The tree can only change shape through add/remove, which invalidate,
+		// so this stays true until the next arrange.
+		arrangedCacheSafe = subtreeCacheSafe();
+	}
+
+	private void arrangeContent(Rect newBounds) {
 		bounds = newBounds;
 		clippedBounds = newBounds;
 		if (collapsed) {
@@ -403,6 +479,8 @@ public class Window extends Widget {
 		} else {
 			body.applyClip(Rect.ZERO);
 		}
+		clippedRevision = revision();
+		clippedWith = clip;
 	}
 
 	@Override

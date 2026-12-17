@@ -40,23 +40,38 @@ public final class HoverRouter {
 	}
 
 	public void mouseMoved(float x, float y) {
-		clearHover();
 		Window window = windows.topAt(x, y);
+		Widget target = null;
+		if (window != null) {
+			Widget hit = window.hitTestDeep(x, y);
+			target = hit == window ? null : hit;
+		}
+
+		// Only touch state that changes, so an unchanged hover leaves every
+		// window's revision (and therefore its cached drawing) alone.
+		if (hoveredWidget != target) {
+			if (hoveredWidget != null) {
+				setHovered(hoveredWidget, false);
+			}
+			if (target != null) {
+				setHovered(target, true);
+			}
+			hoveredWidget = target;
+		}
+		if (hoveredWindow != null && hoveredWindow != window) {
+			hoveredWindow.setHoveredChrome(Window.ChromePart.NONE);
+		}
+		hoveredWindow = window;
+
+		cursor = Window.Cursor.DEFAULT;
 		if (window == null) {
 			return;
 		}
-
-		hoveredWindow = window;
 		window.setHoveredChrome(x, y);
 		cursor = window.requestedCursor();
-
-		Widget target = window.hitTestDeep(x, y);
-		hoveredWidget = target == window ? null : target;
-		if (hoveredWidget == null) {
-			return;
+		if (hoveredWidget != null) {
+			cursor = WidgetHoverCursor.of(hoveredWidget, cursor);
 		}
-		cursor = WidgetHoverCursor.of(hoveredWidget, cursor);
-		setHovered(hoveredWidget, true);
 	}
 
 	public void clear() {

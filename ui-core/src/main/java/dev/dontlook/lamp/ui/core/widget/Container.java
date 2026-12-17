@@ -23,6 +23,7 @@ public abstract class Container extends Widget {
 	public <T extends Widget> T add(T child) {
 		child.attach(this);
 		children.add(child);
+		invalidate();
 		return child;
 	}
 
@@ -34,7 +35,9 @@ public abstract class Container extends Widget {
 	}
 
 	public void remove(Widget child) {
-		children.remove(child);
+		if (children.remove(child)) {
+			invalidate();
+		}
 	}
 
 	public List<Widget> children() {
@@ -47,6 +50,7 @@ public abstract class Container extends Widget {
 	}
 
 	public <T extends Container> T padding(Insets value) {
+		invalidate();
 		padding = value;
 		return self();
 	}
@@ -56,6 +60,7 @@ public abstract class Container extends Widget {
 	}
 
 	public <T extends Container> T gap(float value) {
+		invalidate();
 		gap = Math.max(value, 0.0f);
 		return self();
 	}
@@ -65,6 +70,7 @@ public abstract class Container extends Widget {
 	}
 
 	public <T extends Container> T crossAlign(Align value) {
+		invalidate();
 		crossAlign = value;
 		return self();
 	}
@@ -75,6 +81,13 @@ public abstract class Container extends Widget {
 
 	public Rect contentBounds() {
 		return bounds.inset(padding);
+	}
+
+	@Override
+	void forEachChild(java.util.function.Consumer<Widget> visitor) {
+		for (Widget child : children) {
+			visitor.accept(child);
+		}
 	}
 
 	@Override

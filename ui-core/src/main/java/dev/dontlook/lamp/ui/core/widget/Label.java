@@ -17,6 +17,7 @@ public final class Label extends Widget {
 	}
 
 	public Label fontSize(float value) {
+		invalidate();
 		fontSize = Math.max(1.0f, value);
 		return this;
 	}
@@ -26,6 +27,7 @@ public final class Label extends Widget {
 	}
 
 	public Label muted(boolean value) {
+		invalidate();
 		muted = value;
 		return this;
 	}
@@ -35,6 +37,7 @@ public final class Label extends Widget {
 	}
 
 	public Label bold(boolean value) {
+		invalidate();
 		bold = value;
 		return this;
 	}
@@ -44,6 +47,7 @@ public final class Label extends Widget {
 	}
 
 	public Label text(String value) {
+		invalidate();
 		text = value == null ? "" : value;
 		return this;
 	}

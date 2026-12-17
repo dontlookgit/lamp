@@ -41,6 +41,7 @@ public final class Dropdown extends Widget implements Focusable {
 	}
 
 	public Dropdown options(List<String> values) {
+		invalidate();
 		options.clear();
 		if (values != null) {
 			for (String value : values) {
@@ -66,11 +67,13 @@ public final class Dropdown extends Widget implements Focusable {
 	}
 
 	public Dropdown onChanged(Consumer<String> listener) {
+		invalidate();
 		onChanged = listener;
 		return this;
 	}
 
 	public Dropdown selected(String value) {
+		invalidate();
 		int index = options.indexOf(value);
 		if (index >= 0) {
 			selectedIndex = index;
@@ -101,12 +104,14 @@ public final class Dropdown extends Widget implements Focusable {
 	}
 
 	public Dropdown maxVisibleOptions(int value) {
+		invalidate();
 		maxVisibleOptions = Math.max(1, value);
 		ensureHighlightedVisible();
 		return this;
 	}
 
 	public Dropdown manager(WindowManager value) {
+		invalidate();
 		windows = value;
 		return this;
 	}
@@ -120,6 +125,9 @@ public final class Dropdown extends Widget implements Focusable {
 	}
 
 	public Dropdown setHovered(boolean value) {
+		if (hovered != value) {
+			invalidate();
+		}
 		hovered = value;
 		return this;
 	}
@@ -146,6 +154,7 @@ public final class Dropdown extends Widget implements Focusable {
 	}
 
 	public boolean open(WindowManager manager, Window ownerWindow) {
+		invalidate();
 		if (!enabled() || options.isEmpty()) {
 			return false;
 		}
@@ -169,6 +178,7 @@ public final class Dropdown extends Widget implements Focusable {
 	}
 
 	public boolean openFromParent(WindowManager manager) {
+		invalidate();
 		Widget current = parent();
 		while (current != null && !(current instanceof Window)) {
 			current = current.parent();
@@ -177,6 +187,7 @@ public final class Dropdown extends Widget implements Focusable {
 	}
 
 	public void close() {
+		invalidate();
 		if (windows != null && overlay != null) {
 			windows.removeOverlay(overlay);
 		} else {
@@ -196,6 +207,7 @@ public final class Dropdown extends Widget implements Focusable {
 	}
 
 	public boolean select(int index) {
+		invalidate();
 		if (!enabled() || index < 0 || index >= options.size()) {
 			return false;
 		}
@@ -211,6 +223,7 @@ public final class Dropdown extends Widget implements Focusable {
 	}
 
 	public boolean scrollBy(float rows) {
+		invalidate();
 		int before = scrollIndex;
 		int maximum = Math.max(0, options.size() - visibleOptionCount());
 		scrollIndex = Math.clamp(scrollIndex + Math.round(rows), 0, maximum);
@@ -234,6 +247,7 @@ public final class Dropdown extends Widget implements Focusable {
 
 	@Override
 	public boolean onPointerDown(PointerEvent event) {
+		invalidate();
 		if (!enabled() || event.button() != PointerButton.LEFT) {
 			return false;
 		}
@@ -245,6 +259,7 @@ public final class Dropdown extends Widget implements Focusable {
 
 	@Override
 	public boolean onKeyPressed(KeyInput event) {
+		invalidate();
 		if (!enabled() || !focused) {
 			return false;
 		}
@@ -275,11 +290,13 @@ public final class Dropdown extends Widget implements Focusable {
 
 	@Override
 	public void onFocusGained() {
+		invalidate();
 		focused = true;
 	}
 
 	@Override
 	public void onFocusLost() {
+		invalidate();
 		focused = false;
 	}
 

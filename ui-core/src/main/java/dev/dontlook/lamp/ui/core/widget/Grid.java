@@ -15,6 +15,7 @@ public class Grid extends Container {
 	}
 
 	public Grid columns(int value) {
+		invalidate();
 		columns = Math.max(1, value);
 		return this;
 	}
@@ -24,11 +25,13 @@ public class Grid extends Container {
 	}
 
 	public Grid columnGap(float value) {
+		invalidate();
 		columnGap = Math.max(0.0f, value);
 		return this;
 	}
 
 	public Grid rowGap(float value) {
+		invalidate();
 		rowGap = Math.max(0.0f, value);
 		return this;
 	}

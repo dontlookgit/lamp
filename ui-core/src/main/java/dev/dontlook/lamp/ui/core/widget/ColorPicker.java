@@ -46,6 +46,7 @@ public final class ColorPicker extends Widget implements Focusable {
 	}
 
 	public ColorPicker onChanged(Consumer<Integer> listener) {
+		invalidate();
 		onChanged = listener;
 		return this;
 	}
@@ -55,6 +56,7 @@ public final class ColorPicker extends Widget implements Focusable {
 	}
 
 	public ColorPicker color(int value) {
+		invalidate();
 		setColor(value);
 		return this;
 	}
@@ -84,6 +86,9 @@ public final class ColorPicker extends Widget implements Focusable {
 	}
 
 	public ColorPicker setHovered(boolean newHovered) {
+		if (hovered != newHovered) {
+			invalidate();
+		}
 		hovered = newHovered;
 		return this;
 	}
@@ -93,6 +98,7 @@ public final class ColorPicker extends Widget implements Focusable {
 	}
 
 	public ColorPicker manager(WindowManager value) {
+		invalidate();
 		windows = value;
 		return this;
 	}
@@ -161,6 +167,7 @@ public final class ColorPicker extends Widget implements Focusable {
 	}
 
 	public boolean open(WindowManager manager, Window ownerWindow) {
+		invalidate();
 		if (!enabled()) {
 			return false;
 		}
@@ -182,6 +189,7 @@ public final class ColorPicker extends Widget implements Focusable {
 	}
 
 	public boolean openFromParent(WindowManager manager) {
+		invalidate();
 		Widget current = parent();
 		while (current != null && !(current instanceof Window)) {
 			current = current.parent();
@@ -190,6 +198,7 @@ public final class ColorPicker extends Widget implements Focusable {
 	}
 
 	public void close() {
+		invalidate();
 		if (windows != null && overlay != null) {
 			windows.removeOverlay(overlay);
 		} else {
@@ -236,6 +245,7 @@ public final class ColorPicker extends Widget implements Focusable {
 	}
 
 	public boolean updateFromPopup(float x, float y, DragArea area) {
+		invalidate();
 		switch (area) {
 			case PLANE -> {
 				Rect plane = planeBounds();
@@ -265,6 +275,7 @@ public final class ColorPicker extends Widget implements Focusable {
 
 	@Override
 	public boolean onPointerDown(PointerEvent event) {
+		invalidate();
 		if (!enabled() || event.button() != PointerButton.LEFT) {
 			return false;
 		}
@@ -273,6 +284,7 @@ public final class ColorPicker extends Widget implements Focusable {
 
 	@Override
 	public boolean onKeyPressed(KeyInput event) {
+		invalidate();
 		if (!enabled() || !focused) {
 			return false;
 		}
@@ -284,11 +296,13 @@ public final class ColorPicker extends Widget implements Focusable {
 
 	@Override
 	public void onFocusGained() {
+		invalidate();
 		focused = true;
 	}
 
 	@Override
 	public void onFocusLost() {
+		invalidate();
 		focused = false;
 	}
 

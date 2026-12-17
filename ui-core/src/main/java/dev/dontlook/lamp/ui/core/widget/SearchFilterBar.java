@@ -40,16 +40,19 @@ public final class SearchFilterBar extends HStack {
 	}
 
 	public SearchFilterBar onFilter(Consumer<String> listener) {
+		invalidate();
 		onFilter = listener;
 		return this;
 	}
 
 	public SearchFilterBar onChanged(Consumer<String> listener) {
+		invalidate();
 		onChanged = listener;
 		return this;
 	}
 
 	public SearchFilterBar clipboard(TextInput.Clipboard clipboard) {
+		invalidate();
 		input.clipboard(clipboard);
 		return this;
 	}
@@ -59,12 +62,14 @@ public final class SearchFilterBar extends HStack {
 	}
 
 	public SearchFilterBar text(String value) {
+		invalidate();
 		input.text(value);
 		clearButton.visible(!input.text().isEmpty());
 		return this;
 	}
 
 	public void clear() {
+		invalidate();
 		if (input.text().isEmpty()) {
 			return;
 		}

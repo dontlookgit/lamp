@@ -26,11 +26,13 @@ public class Button extends Widget implements Focusable {
 	}
 
 	public Button onClick(Runnable action) {
+		invalidate();
 		onClick = action;
 		return this;
 	}
 
 	public Button fontSize(float value) {
+		invalidate();
 		fontSize = Math.max(1.0f, value);
 		return this;
 	}
@@ -40,16 +42,19 @@ public class Button extends Widget implements Focusable {
 	}
 
 	public Button padding(Insets value) {
+		invalidate();
 		padding = value;
 		return this;
 	}
 
 	public Button minHeight(float value) {
+		invalidate();
 		minHeight = Math.max(0.0f, value);
 		return this;
 	}
 
 	public Button text(String value) {
+		invalidate();
 		text = value == null ? "" : value;
 		return this;
 	}
@@ -63,6 +68,9 @@ public class Button extends Widget implements Focusable {
 	}
 
 	public void setHovered(boolean value) {
+		if (hovered != value) {
+			invalidate();
+		}
 		hovered = value;
 	}
 
@@ -90,6 +98,7 @@ public class Button extends Widget implements Focusable {
 
 	@Override
 	public boolean onPointerDown(PointerEvent event) {
+		invalidate();
 		if (!enabled()) {
 			return false;
 		}
@@ -99,6 +108,7 @@ public class Button extends Widget implements Focusable {
 
 	@Override
 	public boolean onPointerUp(PointerEvent event) {
+		invalidate();
 		boolean wasPressed = pressed;
 		pressed = false;
 		if (wasPressed && enabled() && bounds().contains(event.x(), event.y())) {
@@ -110,6 +120,7 @@ public class Button extends Widget implements Focusable {
 
 	@Override
 	public boolean onKeyPressed(KeyInput event) {
+		invalidate();
 		if (!enabled() || event.repeat()) {
 			return false;
 		}
@@ -122,11 +133,13 @@ public class Button extends Widget implements Focusable {
 
 	@Override
 	public void onFocusGained() {
+		invalidate();
 		focused = true;
 	}
 
 	@Override
 	public void onFocusLost() {
+		invalidate();
 		focused = false;
 		pressed = false;
 	}

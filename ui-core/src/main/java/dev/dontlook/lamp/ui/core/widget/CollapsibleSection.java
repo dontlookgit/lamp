@@ -42,7 +42,13 @@ public final class CollapsibleSection extends Widget implements Focusable {
 	}
 
 	public <T extends Widget> T add(T child) {
+		invalidate();
 		return content.add(child);
+	}
+
+	@Override
+	void forEachChild(java.util.function.Consumer<Widget> visitor) {
+		visitor.accept(content);
 	}
 
 	public boolean expanded() {
@@ -62,15 +68,18 @@ public final class CollapsibleSection extends Widget implements Focusable {
 	}
 
 	public CollapsibleSection setExpanded(boolean value) {
+		invalidate();
 		if (expanded == value) {
 			return this;
 		}
 		expanded = value;
+		invalidate();
 		expansion.animateTo(expanded ? 1.0f : 0.0f);
 		return this;
 	}
 
 	public boolean toggle() {
+		invalidate();
 		if (!enabled()) {
 			return false;
 		}
@@ -80,6 +89,7 @@ public final class CollapsibleSection extends Widget implements Focusable {
 
 	@Override
 	public boolean onKeyPressed(KeyInput event) {
+		invalidate();
 		if (!enabled() || event.repeat()) {
 			return false;
 		}
@@ -91,11 +101,13 @@ public final class CollapsibleSection extends Widget implements Focusable {
 
 	@Override
 	public void onFocusGained() {
+		invalidate();
 		focused = true;
 	}
 
 	@Override
 	public void onFocusLost() {
+		invalidate();
 		focused = false;
 	}
 
@@ -151,18 +163,23 @@ public final class CollapsibleSection extends Widget implements Focusable {
 
 	@Override
 	public void update(float deltaSeconds) {
-		expansion.update(deltaSeconds);
+		if (expansion.running()) {
+			expansion.update(deltaSeconds);
+			invalidate();
+		}
 		content.update(deltaSeconds);
 	}
 
 	@Override
 	public boolean onPointerDown(PointerEvent event) {
+		invalidate();
 		return enabled() && event.button() == PointerButton.LEFT
 			&& headerBounds().contains(event.x(), event.y());
 	}
 
 	@Override
 	public boolean onPointerUp(PointerEvent event) {
+		invalidate();
 		if (enabled() && headerBounds().contains(event.x(), event.y())) {
 			toggle();
 			return true;

@@ -46,6 +46,7 @@ public final class IconView extends Widget {
 	}
 
 	public IconView size(float width, float height) {
+		invalidate();
 		this.width = Math.max(0.0f, width);
 		this.height = Math.max(0.0f, height);
 		return this;

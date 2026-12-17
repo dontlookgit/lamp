@@ -73,16 +73,19 @@ public final class Slider extends Widget implements Focusable {
 	}
 
 	public Slider onChanged(Consumer<Float> listener) {
+		invalidate();
 		onChanged = listener;
 		return this;
 	}
 
 	public Slider format(Function<Float, String> valueFormatter) {
+		invalidate();
 		formatter = valueFormatter;
 		return this;
 	}
 
 	public Slider text(String newText) {
+		invalidate();
 		text = newText == null ? "" : newText;
 		return this;
 	}
@@ -92,6 +95,7 @@ public final class Slider extends Widget implements Focusable {
 	}
 
 	public Slider fontSize(float newFontSize) {
+		invalidate();
 		fontSize = Math.max(1.0f, newFontSize);
 		return this;
 	}
@@ -101,6 +105,7 @@ public final class Slider extends Widget implements Focusable {
 	}
 
 	public Slider trackHeight(float newTrackHeight) {
+		invalidate();
 		trackHeight = Math.max(1.0f, newTrackHeight);
 		return this;
 	}
@@ -110,6 +115,7 @@ public final class Slider extends Widget implements Focusable {
 	}
 
 	public Slider knobSize(float newKnobSize) {
+		invalidate();
 		knobSize = Math.max(4.0f, newKnobSize);
 		return this;
 	}
@@ -144,6 +150,7 @@ public final class Slider extends Widget implements Focusable {
 
 	/** Sets a programmatic, quantized value without invoking the change listener. */
 	public Slider value(float newValue) {
+		invalidate();
 		value = quantize(newValue);
 		return this;
 	}
@@ -172,6 +179,9 @@ public final class Slider extends Widget implements Focusable {
 	}
 
 	public Slider setHovered(boolean newHovered) {
+		if (hovered != newHovered) {
+			invalidate();
+		}
 		hovered = newHovered;
 		return this;
 	}
@@ -270,6 +280,7 @@ public final class Slider extends Widget implements Focusable {
 
 	@Override
 	public boolean onPointerDown(PointerEvent event) {
+		invalidate();
 		if (!enabled() || event.button() != PointerButton.LEFT) {
 			return false;
 		}
@@ -286,6 +297,7 @@ public final class Slider extends Widget implements Focusable {
 
 	@Override
 	public boolean onPointerDrag(PointerEvent event) {
+		invalidate();
 		if (!dragging || !enabled()) {
 			return false;
 		}
@@ -295,6 +307,7 @@ public final class Slider extends Widget implements Focusable {
 
 	@Override
 	public boolean onPointerUp(PointerEvent event) {
+		invalidate();
 		boolean wasDragging = dragging;
 		dragging = false;
 		return wasDragging;
@@ -302,6 +315,7 @@ public final class Slider extends Widget implements Focusable {
 
 	@Override
 	public boolean onDoubleClick(PointerEvent event) {
+		invalidate();
 		if (!enabled() || event.button() != PointerButton.LEFT) {
 			return false;
 		}
@@ -310,6 +324,7 @@ public final class Slider extends Widget implements Focusable {
 
 	@Override
 	public boolean onKeyPressed(KeyInput event) {
+		invalidate();
 		if (!enabled() || !editing) {
 			return false;
 		}
@@ -337,6 +352,7 @@ public final class Slider extends Widget implements Focusable {
 
 	@Override
 	public boolean onCharTyped(char character) {
+		invalidate();
 		if (!enabled() || !editing || editText.length() >= MAX_EDIT_LENGTH) {
 			return false;
 		}
@@ -364,11 +380,13 @@ public final class Slider extends Widget implements Focusable {
 
 	@Override
 	public void onFocusGained() {
+		invalidate();
 		focused = true;
 	}
 
 	@Override
 	public void onFocusLost() {
+		invalidate();
 		focused = false;
 		dragging = false;
 		if (editing && !commitNumericInput()) {

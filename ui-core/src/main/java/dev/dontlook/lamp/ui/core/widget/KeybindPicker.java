@@ -65,11 +65,13 @@ public final class KeybindPicker extends Widget implements Focusable {
 	}
 
 	public KeybindPicker onChanged(Consumer<Binding> listener) {
+		invalidate();
 		onChanged = listener;
 		return this;
 	}
 
 	public KeybindPicker label(String value) {
+		invalidate();
 		label = value == null ? "" : value;
 		return this;
 	}
@@ -79,6 +81,7 @@ public final class KeybindPicker extends Widget implements Focusable {
 	}
 
 	public KeybindPicker fontSize(float value) {
+		invalidate();
 		fontSize = Math.max(1.0f, value);
 		return this;
 	}
@@ -92,6 +95,7 @@ public final class KeybindPicker extends Widget implements Focusable {
 	}
 
 	public KeybindPicker binding(Binding value) {
+		invalidate();
 		binding = value == null ? Binding.unbound() : value;
 		return this;
 	}
@@ -105,6 +109,9 @@ public final class KeybindPicker extends Widget implements Focusable {
 	}
 
 	public KeybindPicker setHovered(boolean value) {
+		if (hovered != value) {
+			invalidate();
+		}
 		hovered = value;
 		return this;
 	}
@@ -126,6 +133,7 @@ public final class KeybindPicker extends Widget implements Focusable {
 	}
 
 	public boolean clear() {
+		invalidate();
 		boolean changed = binding.type() != Type.UNBOUND;
 		binding = Binding.unbound();
 		capturing = false;
@@ -136,6 +144,7 @@ public final class KeybindPicker extends Widget implements Focusable {
 	}
 
 	public boolean bind(Binding next) {
+		invalidate();
 		if (!enabled() || next == null) {
 			return false;
 		}
@@ -161,6 +170,7 @@ public final class KeybindPicker extends Widget implements Focusable {
 
 	@Override
 	public boolean onPointerDown(PointerEvent event) {
+		invalidate();
 		if (!enabled()) {
 			return false;
 		}
@@ -172,6 +182,7 @@ public final class KeybindPicker extends Widget implements Focusable {
 
 	@Override
 	public boolean onKeyPressed(KeyInput event) {
+		invalidate();
 		if (!enabled()) {
 			return false;
 		}
@@ -190,11 +201,13 @@ public final class KeybindPicker extends Widget implements Focusable {
 
 	@Override
 	public void onFocusGained() {
+		invalidate();
 		focused = true;
 	}
 
 	@Override
 	public void onFocusLost() {
+		invalidate();
 		focused = false;
 		cancelCapture();
 	}

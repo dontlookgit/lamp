@@ -35,6 +35,7 @@ public abstract class Widget {
 	private String accessibleLabel;
 	private String accessibleDescription;
 	private Consumer<AccessibilityAnnouncement> accessibilitySink;
+	private long revision;
 
 	protected Widget(String id) {
 		if (id == null || id.isBlank()) {
@@ -56,6 +57,46 @@ public abstract class Widget {
 			throw new IllegalStateException("Widget " + id + " already has a parent");
 		}
 		parent = newParent;
+	}
+
+	/**
+	 * Records a visual or layout change. The change is counted on the root of
+	 * this widget's tree (normally its {@link Window}), so renderers can reuse a
+	 * window's last layout and drawn output until its {@link #revision()} moves.
+	 * Built-in widgets call this from every mutator and the input routers call it
+	 * for every routed event; custom widgets must call it whenever they change
+	 * anything that affects layout or drawing.
+	 */
+	public final void invalidate() {
+		root().revision++;
+	}
+
+	/** Change counter of this widget's root; equal values mean nothing visible changed. */
+	public final long revision() {
+		return root().revision;
+	}
+
+	private Widget root() {
+		Widget root = this;
+		while (root.parent != null) {
+			root = root.parent;
+		}
+		return root;
+	}
+
+	/**
+	 * Whether this widget reports all of its own changes through
+	 * {@link #invalidate()}, so a window holding it may be drawn from cache.
+	 * Lamp's own widget classes do. Any other class, including subclasses of
+	 * them, defaults to {@code false} and may override this once it invalidates
+	 * on every visual change.
+	 */
+	public boolean renderCacheSafe() {
+		return BuiltInWidgets.contains(getClass());
+	}
+
+	/** Visits direct children for tree walks such as {@link Window#subtreeCacheSafe()}. */
+	void forEachChild(Consumer<Widget> visitor) {
 	}
 
 	public final String type() {
@@ -83,6 +124,9 @@ public abstract class Widget {
 	}
 
 	public Widget visible(boolean value) {
+		if (visible != value) {
+			invalidate();
+		}
 		visible = value;
 		return this;
 	}
@@ -92,6 +136,9 @@ public abstract class Widget {
 	}
 
 	public Widget enabled(boolean value) {
+		if (enabled != value) {
+			invalidate();
+		}
 		enabled = value;
 		return this;
 	}
@@ -101,6 +148,7 @@ public abstract class Widget {
 	}
 
 	public Widget grow(float value) {
+		invalidate();
 		grow = Math.max(value, 0.0f);
 		return this;
 	}
@@ -110,6 +158,7 @@ public abstract class Widget {
 	}
 
 	public Widget shrink(float value) {
+		invalidate();
 		shrink = Math.max(value, 0.0f);
 		return this;
 	}

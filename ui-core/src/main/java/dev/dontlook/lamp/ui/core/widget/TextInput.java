@@ -71,6 +71,7 @@ public final class TextInput extends Widget implements Focusable {
 	}
 
 	public TextInput text(String value) {
+		invalidate();
 		replaceProgrammaticText(value);
 		return this;
 	}
@@ -80,6 +81,7 @@ public final class TextInput extends Widget implements Focusable {
 	}
 
 	public TextInput value(String value) {
+		invalidate();
 		return text(value);
 	}
 
@@ -88,11 +90,13 @@ public final class TextInput extends Widget implements Focusable {
 	}
 
 	public TextInput onChanged(Consumer<String> listener) {
+		invalidate();
 		onChanged = listener;
 		return this;
 	}
 
 	public TextInput placeholder(String value) {
+		invalidate();
 		placeholder = value == null || value.isEmpty() ? null : value;
 		return this;
 	}
@@ -102,6 +106,7 @@ public final class TextInput extends Widget implements Focusable {
 	}
 
 	public TextInput fontSize(float value) {
+		invalidate();
 		fontSize = Math.max(1.0f, value);
 		ensureCaretVisible();
 		return this;
@@ -112,6 +117,7 @@ public final class TextInput extends Widget implements Focusable {
 	}
 
 	public TextInput maxLength(int value) {
+		invalidate();
 		if (value < 0) {
 			throw new IllegalArgumentException("TextInput maxLength must be >= 0");
 		}
@@ -126,6 +132,7 @@ public final class TextInput extends Widget implements Focusable {
 
 	/** Filters inserted code points. Changing the filter also sanitises the current value. */
 	public TextInput filter(IntPredicate value) {
+		invalidate();
 		filter = value;
 		replaceProgrammaticText(text);
 		return this;
@@ -136,6 +143,7 @@ public final class TextInput extends Widget implements Focusable {
 	}
 
 	public TextInput clipboard(Clipboard value) {
+		invalidate();
 		clipboard = value == null ? MEMORY_CLIPBOARD : value;
 		return this;
 	}
@@ -208,6 +216,9 @@ public final class TextInput extends Widget implements Focusable {
 	}
 
 	public TextInput setHovered(boolean value) {
+		if (hovered != value) {
+			invalidate();
+		}
 		hovered = value;
 		return this;
 	}
@@ -261,6 +272,7 @@ public final class TextInput extends Widget implements Focusable {
 	}
 
 	public boolean selectAll() {
+		invalidate();
 		if (text.isEmpty()) {
 			return false;
 		}
@@ -294,6 +306,7 @@ public final class TextInput extends Widget implements Focusable {
 
 	@Override
 	public boolean onPointerDown(PointerEvent event) {
+		invalidate();
 		if (!enabled() || event.button() != PointerButton.LEFT) {
 			return false;
 		}
@@ -305,6 +318,7 @@ public final class TextInput extends Widget implements Focusable {
 
 	@Override
 	public boolean onPointerDrag(PointerEvent event) {
+		invalidate();
 		if (!pointerSelecting || !enabled()) {
 			return false;
 		}
@@ -314,6 +328,7 @@ public final class TextInput extends Widget implements Focusable {
 
 	@Override
 	public boolean onPointerUp(PointerEvent event) {
+		invalidate();
 		boolean handled = pointerSelecting;
 		pointerSelecting = false;
 		return handled;
@@ -321,6 +336,7 @@ public final class TextInput extends Widget implements Focusable {
 
 	@Override
 	public boolean onDoubleClick(PointerEvent event) {
+		invalidate();
 		if (!enabled() || event.button() != PointerButton.LEFT) {
 			return false;
 		}
@@ -331,6 +347,7 @@ public final class TextInput extends Widget implements Focusable {
 
 	@Override
 	public boolean onKeyPressed(KeyInput event) {
+		invalidate();
 		if (!enabled() || !focused) {
 			return false;
 		}
@@ -367,11 +384,13 @@ public final class TextInput extends Widget implements Focusable {
 
 	@Override
 	public boolean onCharTyped(char character) {
+		invalidate();
 		return onCodePointTyped(character);
 	}
 
 	@Override
 	public boolean onCodePointTyped(int codePoint) {
+		invalidate();
 		if (!enabled() || !focused || composing || Character.isISOControl(codePoint)) {
 			return false;
 		}
@@ -384,6 +403,7 @@ public final class TextInput extends Widget implements Focusable {
 
 	@Override
 	public boolean onPreeditChanged(PreeditEvent event) {
+		invalidate();
 		if (!enabled() || !focused || event == null) {
 			return false;
 		}
@@ -407,6 +427,7 @@ public final class TextInput extends Widget implements Focusable {
 
 	@Override
 	public boolean onPreeditCommitted(String committedText) {
+		invalidate();
 		if (!enabled() || !focused || !composing) {
 			return false;
 		}
@@ -434,12 +455,14 @@ public final class TextInput extends Widget implements Focusable {
 
 	@Override
 	public void onFocusGained() {
+		invalidate();
 		focused = true;
 		ensureCaretVisible();
 	}
 
 	@Override
 	public void onFocusLost() {
+		invalidate();
 		focused = false;
 		pointerSelecting = false;
 		selectionAnchor = caret;

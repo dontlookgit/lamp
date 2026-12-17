@@ -20,6 +20,7 @@ public class ScrollContainer extends Container {
 	}
 
 	public <T extends Widget> T content(T child) {
+		invalidate();
 		if (content != null) {
 			remove(content);
 		}
@@ -47,6 +48,7 @@ public class ScrollContainer extends Container {
 	}
 
 	public boolean scrollBy(float delta) {
+		invalidate();
 		if (delta == 0.0f) {
 			return false;
 		}
@@ -60,6 +62,7 @@ public class ScrollContainer extends Container {
 	}
 
 	public void scrollTo(float value) {
+		invalidate();
 		scroll = Math.clamp(value, 0.0f, maxScroll());
 		applyScroll();
 	}
@@ -108,6 +111,7 @@ public class ScrollContainer extends Container {
 
 	@Override
 	public boolean onScroll(float delta) {
+		invalidate();
 		return scrollBy(delta * 12.0f);
 	}
 

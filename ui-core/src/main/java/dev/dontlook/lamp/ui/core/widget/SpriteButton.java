@@ -14,10 +14,12 @@ public final class SpriteButton extends Button {
 	}
 
 	public SpriteButton skin(SpriteSkin value) {
+		invalidate();
 		return skins(new SpriteButtonSkins(value));
 	}
 
 	public SpriteButton skins(SpriteButtonSkins value) {
+		invalidate();
 		if (value == null) {
 			throw new IllegalArgumentException("SpriteButton skins must not be null");
 		}
@@ -38,6 +40,7 @@ public final class SpriteButton extends Button {
 	}
 
 	public SpriteButton selected(boolean value) {
+		invalidate();
 		selected = value;
 		return this;
 	}

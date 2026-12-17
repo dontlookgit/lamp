@@ -18,6 +18,7 @@ public final class SpriteImage extends Widget {
 	}
 
 	public SpriteImage skin(SpriteSkin value) {
+		invalidate();
 		if (value == null) {
 			throw new IllegalArgumentException("SpriteImage skin must not be null");
 		}
@@ -30,6 +31,7 @@ public final class SpriteImage extends Widget {
 	}
 
 	public SpriteImage size(float width, float height) {
+		invalidate();
 		preferredWidth = Math.max(width, 0.0f);
 		preferredHeight = Math.max(height, 0.0f);
 		return this;
