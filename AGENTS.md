@@ -29,6 +29,10 @@ Gradle wrapper `9.8.2`, Java 25. First build downloads Minecraft/assets (network
   `fabric-mod/run/screenshots/lamp-spike.png`, and exits. `LAMP_UI_SCALE=1.25` exercises DPI.
 - Backend switch: edit `fabric-mod/run/options.txt` → `preferredGraphicsBackend:"default"`
   (Vulkan) or `"opengl"`, then restart. Pipeline changes must be checked on both.
+- Performance: `./gradlew :fabric-mod:frameBenchmark --args="bench 21"` times a headless 600-frame
+  ClickGUI session through the real renderer (`GuiTarget` seam). `GoldenOutputTest` pins every frame's
+  vertex stream and a TextLayouter corpus bit-for-bit. For an intentional output change, regenerate with
+  `./gradlew :fabric-mod:test -Dlamp.golden.write=true`. History and options are in `PERF_LOG.md`.
 - No linter/formatter task. Match surrounding style (tabs, 4-column continuation).
 
 ## Rendering gotchas (hard-earned)

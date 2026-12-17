@@ -91,6 +91,7 @@ public final class FrameBenchmark {
 				System.out.println("Golden output identical (" + FRAMES + " frames)");
 			}
 			case "floor" -> floor();
+			case "oracle" -> oracle(args.length > 1 ? Integer.parseInt(args[1]) : 11);
 			case "profile" -> {
 				long end = System.nanoTime() + Long.parseLong(args.length > 1 ? args[1] : "30") * 1_000_000_000L;
 				while (System.nanoTime() < end) {
@@ -151,6 +152,81 @@ public final class FrameBenchmark {
 		}
 		System.out.printf("sink-only replay of final frame: median %.2f us/frame (%d calls, %d vertices) chk=%d%n",
 			median(samples) / 1000.0, recorder.count, recorder.vertices(), sink.checksum());
+	}
+
+	/**
+	 * What-if estimate for designs that need an API or output change (see PERF_LOG.md):
+	 * frames whose golden output equals the previous frame's are treated as "clean", as a
+	 * perfect invalidation system would see them. mode 0 = today; mode 1 = clean frames skip
+	 * layout+render and resubmit the previous states (vertices still rebuilt); mode 2 = clean
+	 * frames composite one cached quad (offscreen UI texture).
+	 */
+	static void oracle(int runs) {
+		Session reference = runSession(new HashSink());
+		boolean[] clean = new boolean[FRAMES];
+		int cleanCount = 0;
+		for (int f = 1; f < FRAMES; f++) {
+			clean[f] = reference.frameHashes[f] == reference.frameHashes[f - 1];
+			cleanCount += clean[f] ? 1 : 0;
+		}
+		System.out.printf("clean frames: %d / %d%n", cleanCount, FRAMES);
+		BufferSink sink = new BufferSink();
+		for (int mode = 0; mode < 3; mode++) {
+			for (int i = 0; i < 6; i++) {
+				runOracle(sink, clean, mode);
+			}
+			long[] totals = new long[runs];
+			for (int r = 0; r < runs; r++) {
+				totals[r] = runOracle(sink, clean, mode);
+			}
+			System.out.printf("  mode %d: median frame %.2f us%n", mode, median(totals) / 1000.0 / FRAMES);
+		}
+	}
+
+	private static long runOracle(Sink sink, boolean[] clean, int mode) {
+		MsdfFont font = loadFont();
+		Scene scene = new Scene();
+		BenchTarget target = new BenchTarget(font);
+		WidgetTreeRenderer renderer = new WidgetTreeRenderer();
+		SdfRectState composite = new SdfRectState();
+		List<GuiElementRenderState> previous = new ArrayList<>();
+		float dt = 1.0f / 60.0f;
+		long total = 0;
+		for (int frame = 0; frame < FRAMES; frame++) {
+			scene.script(frame);
+			long start = System.nanoTime();
+			scene.themes.update(dt);
+			scene.windows.update(dt);
+			sink.beginFrame();
+			if (mode == 2 && clean[frame]) {
+				composite.reset(null, target.pose, null, 0, 0, WIDTH, HEIGHT, 0, 0, 0, 0,
+					-1, -1, 0, 0, 0, 0, 0, 0);
+				sink.element(composite);
+				composite.buildVertices(sink);
+			} else if (mode == 1 && clean[frame]) {
+				for (GuiElementRenderState state : previous) {
+					sink.element(state);
+					state.buildVertices(sink);
+				}
+			} else {
+				UiRenderer.beginFrame();
+				target.elements.clear();
+				UiRenderer ui = new UiRenderer(target, 1.0f);
+				ui.background(scene.themes.tokens().background());
+				scene.windows.layout();
+				scene.windows.applyClip();
+				renderer.render(ui, scene.windows, scene.themes.tokens());
+				for (GuiElementRenderState state : target.elements) {
+					sink.element(state);
+					state.buildVertices(sink);
+				}
+				UiRenderer.endFrame();
+				previous.clear();
+				previous.addAll(target.elements);
+			}
+			total += System.nanoTime() - start;
+		}
+		return total;
 	}
 
 	static void bench(int runs, Sink sink) {
