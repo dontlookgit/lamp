@@ -1,6 +1,5 @@
 package dev.dontlook.lamp.ui.render;
 
-import dev.dontlook.lamp.mixin.GuiGraphicsExtractorAccess;
 import dev.dontlook.lamp.ui.core.ColorUtil;
 import dev.dontlook.lamp.ui.core.geom.Rect;
 import dev.dontlook.lamp.ui.core.geom.Insets;
@@ -14,10 +13,7 @@ import dev.dontlook.lamp.ui.core.text.TextMetrics;
 import dev.dontlook.lamp.ui.core.theme.ThemeTokens;
 import dev.dontlook.lamp.ui.core.widget.Slider;
 import dev.dontlook.lamp.ui.core.widget.ToggleSwitch;
-import dev.dontlook.lamp.ui.render.text.LampFont;
 import dev.dontlook.lamp.ui.render.text.MsdfTextState;
-import dev.dontlook.lamp.ui.render.sprite.SpriteTextureSamplers;
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.resources.Identifier;
@@ -30,8 +26,7 @@ import java.util.Deque;
  * submits SDF rectangles. The full widget-oriented renderer grows from here.
  */
 public final class UiRenderer {
-	private final GuiGraphicsExtractor graphics;
-	private final GuiGraphicsExtractorAccess access;
+	private final GuiTarget target;
 	private final float scale;
 	private final Deque<ClipFrame> clips = new ArrayDeque<>();
 	private ScreenRectangle clip;
@@ -47,8 +42,11 @@ public final class UiRenderer {
 	}
 
 	public UiRenderer(GuiGraphicsExtractor graphics, float userScale) {
-		this.graphics = graphics;
-		this.access = (GuiGraphicsExtractorAccess) graphics;
+		this(new GraphicsGuiTarget(graphics), userScale);
+	}
+
+	UiRenderer(GuiTarget target, float userScale) {
+		this.target = target;
 		this.scale = Math.clamp(userScale, 0.5f, 4.0f);
 	}
 
@@ -75,20 +73,20 @@ public final class UiRenderer {
 	}
 
 	public GuiGraphicsExtractor graphics() {
-		return graphics;
+		return target.graphics();
 	}
 
 	public int width() {
-		return Math.max(1, Math.round(graphics.guiWidth() / scale));
+		return Math.max(1, Math.round(target.guiWidth() / scale));
 	}
 
 	public int height() {
-		return Math.max(1, Math.round(graphics.guiHeight() / scale));
+		return Math.max(1, Math.round(target.guiHeight() / scale));
 	}
 
 	public void background(int argb) {
 		endTextBatch();
-		graphics.fill(0, 0, graphics.guiWidth(), graphics.guiHeight(), argb);
+		target.fill(0, 0, target.guiWidth(), target.guiHeight(), argb);
 	}
 
 	/** Draws one pixel region from a PNG-backed GUI sprite sheet. */
@@ -101,7 +99,7 @@ public final class UiRenderer {
 			|| width <= 0.0f || height <= 0.0f) {
 			return;
 		}
-		graphics.blit(
+		target.blit(
 			texture,
 			Math.round(x * scale), Math.round(y * scale),
 			Math.round((x + width) * scale), Math.round((y + height) * scale),
@@ -116,10 +114,8 @@ public final class UiRenderer {
 			|| width <= 0.0f || height <= 0.0f) {
 			return;
 		}
-		Identifier texture = Identifier.parse(skin.texture());
-		var handle = SpriteTextureSamplers.texture(texture);
-		graphics.blit(
-			handle.textureView(), SpriteTextureSamplers.sampler(skin.filter()),
+		target.blitSkin(
+			skin,
 			Math.round(x * scale), Math.round(y * scale),
 			Math.round((x + width) * scale), Math.round((y + height) * scale),
 			skin.region().u0(), skin.region().u1(), skin.region().v0(), skin.region().v1()
@@ -138,7 +134,7 @@ public final class UiRenderer {
 			float v0 = segment.sourceY() / region.sheetHeight();
 			float u1 = (segment.sourceX() + segment.sourceWidth()) / region.sheetWidth();
 			float v1 = (segment.sourceY() + segment.sourceHeight()) / region.sheetHeight();
-			graphics.blit(
+			target.blit(
 				texture,
 				Math.round((x + segment.targetX()) * scale),
 				Math.round((y + segment.targetY()) * scale),
@@ -156,9 +152,6 @@ public final class UiRenderer {
 			sprite(skin, x, y, width, height);
 			return;
 		}
-		Identifier texture = Identifier.parse(skin.texture());
-		var handle = SpriteTextureSamplers.texture(texture);
-		var sampler = SpriteTextureSamplers.sampler(skin.filter());
 		for (NineSliceLayout.Segment segment : skin.integerSnap()
 			? NineSliceLayout.computeDevice(
 				skin.region(), skin.slices(), width, height, scale
@@ -183,7 +176,7 @@ public final class UiRenderer {
 			float u1 = (segment.sourceX() + segment.sourceWidth()) / skin.region().sheetWidth();
 			float v0 = segment.sourceY() / skin.region().sheetHeight();
 			float v1 = (segment.sourceY() + segment.sourceHeight()) / skin.region().sheetHeight();
-			graphics.blit(handle.textureView(), sampler, x0, y0, x1, y1, u0, u1, v0, v1);
+			target.blitSkin(skin, x0, y0, x1, y1, u0, u1, v0, v1);
 			FRAME_STATS.addRect(1);
 		}
 	}
@@ -194,7 +187,7 @@ public final class UiRenderer {
 		clips.push(new ClipFrame(next, roundedClip));
 		clip = next;
 		FRAME_STATS.scissorSwitch();
-		graphics.enableScissor(next.left(), next.top(), next.right(), next.bottom());
+		target.enableScissor(next.left(), next.top(), next.right(), next.bottom());
 	}
 
 	public void pushClip(float x0, float y0, float x1, float y1) {
@@ -216,7 +209,7 @@ public final class UiRenderer {
 		clip = next;
 		roundedClip = effective;
 		FRAME_STATS.scissorSwitch();
-		graphics.enableScissor(next.left(), next.top(), next.right(), next.bottom());
+		target.enableScissor(next.left(), next.top(), next.right(), next.bottom());
 	}
 
 	public void pushRoundedClip(
@@ -236,23 +229,29 @@ public final class UiRenderer {
 		roundedClip = clips.peek() == null ? null : clips.peek().roundedClip();
 		FRAME_STATS.scissorSwitch();
 		if (clip == null) {
-			graphics.disableScissor();
+			target.disableScissor();
 		} else {
-			graphics.enableScissor(clip.left(), clip.top(), clip.right(), clip.bottom());
+			target.enableScissor(clip.left(), clip.top(), clip.right(), clip.bottom());
 		}
 	}
 
 	private ScreenRectangle scissor(int x0, int y0, int x1, int y1) {
 		int left = Math.max(Math.round(x0 * scale), 0);
 		int top = Math.max(Math.round(y0 * scale), 0);
-		int right = Math.min(Math.round(x1 * scale), graphics.guiWidth());
-		int bottom = Math.min(Math.round(y1 * scale), graphics.guiHeight());
+		int right = Math.min(Math.round(x1 * scale), target.guiWidth());
+		int bottom = Math.min(Math.round(y1 * scale), target.guiHeight());
 		ScreenRectangle next = new ScreenRectangle(
 			left, top,
 			Math.max(right - left, 0),
 			Math.max(bottom - top, 0)
 		);
-		return clip == null ? next : next.intersection(clip);
+		if (clip == null) {
+			return next;
+		}
+		// intersection() returns null for disjoint rectangles; keep an empty scissor
+		// so nested draws are skipped instead of throwing.
+		ScreenRectangle intersection = next.intersection(clip);
+		return intersection == null ? new ScreenRectangle(left, top, 0, 0) : intersection;
 	}
 
 	private static RoundedClip intersect(RoundedClip parent, RoundedClip child) {
@@ -294,8 +293,8 @@ public final class UiRenderer {
 		}
 
 		SdfRectState state = RenderStatePools.acquireSdf().reset(
-			LampPipelines.sdfRect(),
-			graphics.pose(),
+			target.sdfPipeline(),
+			target.pose(),
 			clip,
 			x * scale, y * scale, width * scale, height * scale,
 			radiusTopLeft * scale, radiusTopRight * scale, radiusBottomRight * scale, radiusBottomLeft * scale,
@@ -305,7 +304,7 @@ public final class UiRenderer {
 			roundedClip
 		);
 
-		access.lamp$getGuiRenderState().addGuiElement(state);
+		target.addGuiElement(state);
 		int quads = 1;
 		if (shadowBlur > 0.0f && (shadowColor >>> 24) != 0) {
 			quads++;
@@ -318,7 +317,7 @@ public final class UiRenderer {
 
 	public void text(String value, int x, int y, int argb) {
 		endTextBatch();
-		graphics.text(Minecraft.getInstance().font, value, Math.round(x * scale), Math.round(y * scale), argb);
+		target.vanillaText(value, Math.round(x * scale), Math.round(y * scale), argb);
 	}
 
 	public void textMsdf(String value, float x, float y, float size, int argb) {
@@ -360,7 +359,8 @@ public final class UiRenderer {
 		String value, float x, float y, float size, int argb,
 		float maxWidth, int maxLines, TextAlign align, boolean ellipsis
 	) {
-		if (!LampFont.ensureLoaded()) {
+		MsdfFont font = target.font();
+		if (font == null) {
 			text(value, Math.round(x), Math.round(y), argb);
 			return;
 		}
@@ -368,7 +368,6 @@ public final class UiRenderer {
 			return;
 		}
 
-		MsdfFont font = LampFont.font();
 		if (!fontCanRender(font, value) && roundedClip == null) {
 			text(value, Math.round(x), Math.round(y), argb);
 			return;
@@ -379,24 +378,24 @@ public final class UiRenderer {
 			return;
 		}
 
-		float pixelScale = Minecraft.getInstance().getWindow().getGuiScale() * scale;
+		float pixelScale = target.windowGuiScale() * scale;
 		float pixelRange = font.distanceRange() * (size / font.atlas().size()) * pixelScale;
 		float width = maxWidth > 0.0f ? Math.max(maxWidth, layout.width()) : layout.width();
 
-		var pipeline = LampPipelines.msdfText();
-		var texture = LampFont.textureSetup();
+		var pipeline = target.textPipeline();
+		var texture = target.fontTexture();
 		if (textBatch == null || !textBatch.canAppend(
-			pipeline, texture, graphics.pose(), clip, argb, scale, roundedClip
+			pipeline, texture, target.pose(), clip, argb, scale, roundedClip
 		)) {
 			textBatch = RenderStatePools.acquireText().reset(
 				pipeline,
 				texture,
-				graphics.pose(),
+				target.pose(),
 				clip,
 				x, y, width, layout.height(),
 				argb, pixelRange, scale, layout.quads(), roundedClip
 			);
-			access.lamp$getGuiRenderState().addGuiElement(textBatch);
+			target.addGuiElement(textBatch);
 			FRAME_STATS.addTextState();
 		} else {
 			textBatch.append(x, y, width, layout.height(), pixelRange, layout.quads());

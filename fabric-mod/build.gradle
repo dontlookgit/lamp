@@ -37,6 +37,7 @@ java {
 
 tasks.named('test') {
 	useJUnitPlatform()
+	systemProperty 'lamp.golden.write', providers.systemProperty('lamp.golden.write').orElse('false').get()
 	testLogging {
 		events 'failed'
 		exceptionFormat 'full'
@@ -65,4 +66,15 @@ publishing {
 	repositories {
 		// Local development only: ./gradlew publishToMavenLocal
 	}
+}
+
+// CPU frame benchmark / golden-output check (see FrameBenchmark and PERF_LOG.md).
+// Usage: ./gradlew :fabric-mod:frameBenchmark --args="bench 15"
+tasks.register('frameBenchmark', JavaExec) {
+	group = 'verification'
+	description = 'Times Lamp ClickGUI frame extraction headlessly or checks golden frame output.'
+	classpath = sourceSets.test.runtimeClasspath
+	mainClass = 'dev.dontlook.lamp.ui.render.FrameBenchmark'
+	workingDir = projectDir
+	jvmArgs '-Xms1g', '-Xmx1g'
 }
