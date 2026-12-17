@@ -93,3 +93,35 @@ collapsible section's content is scrolled out of view. Fixed in the setup commit
 - Change: a two-generation `HashMap` approximate LRU. Hits are one lookup; entries used after a
   rollover are promoted from the previous generation.
 - Result: render 42 -> 38 us; frame ~185 us (noisy). Golden identical.
+
+### E5: cached `children()` view (level 4). REVERTED
+- Hypothesis: `Container.children()` allocates an unmodifiable wrapper per call, and VStack/HStack
+  call it 3x per child per pass.
+- Result: layout 47 -> 46 us, which is within noise. Escape analysis already removed the wrappers.
+  Reverted.
+
+### E6: hand-written `equals`/`hashCode` on the text-run cache key (level 6). REVERTED
+- Hypothesis: the record's generated methods dispatch through `ObjectMethods` method-handle guards
+  (4% self time in the profile).
+- Result, interleaved A/B with direct JVM launches (4 rounds of 11 sessions each):
+  E4 medians 140/172/147/197 us, E6 medians 142/162/179/187 us. No difference. Reverted.
+
+### Measurement change: interleaved A/B
+- Counter-Strike 2 was running on the machine (about 67% CPU load), which explains the 20-40% spread.
+  Decisions from here on use interleaved A/B runs: compiled classes are snapshotted per variant and
+  separate JVMs alternate, outside Gradle. Direct launches are faster (~140 us vs ~185 us at E4)
+  because the Gradle daemon is not competing, so the before/after table compares baseline and final
+  under the same interleaved direct protocol.
+
+### E7: indexed text vertex loop (level 6). KEPT (small)
+- Hypothesis: `MsdfTextState.buildVertices` (14% self) pays for iterator allocation and repeated
+  record/field reads per quad.
+- Change: indexed loops, run origin and scale held in locals.
+- Result, interleaved A/B over 5 rounds: E4 medians 169/186/205/193/195, E7 medians
+  171/167/210/182/179 (median of medians 193 -> 179 us, about 5%; E7 better in 4 of 5 rounds).
+  Golden identical.
+
+### Diagnostic: GC cost
+- The same E4 build under Epsilon GC (no collection at all): 197 us vs 197 us under G1. Allocation and
+  GC are not a meaningful part of the frame, so allocation-removal work (level 4) has little left to
+  win. This is consistent with E5.

@@ -82,3 +82,14 @@ tasks.register('frameBenchmark', JavaExec) {
 		jvmArgs extra.split(' ')
 	}
 }
+
+// Writes the benchmark's runtime classpath for interleaved A/B runs outside Gradle.
+tasks.register('benchClasspath') {
+	def cp = sourceSets.test.runtimeClasspath
+	def out = layout.buildDirectory.file('bench-cp.txt')
+	dependsOn tasks.named('testClasses')
+	outputs.file(out)
+	doLast {
+		out.get().asFile.text = cp.asPath
+	}
+}

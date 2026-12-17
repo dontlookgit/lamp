@@ -177,11 +177,17 @@ public final class MsdfTextState implements GuiElementRenderState {
 		float clipZ = Float.intBitsToFloat(roundedClip == null ? 0 : roundedClip.packedXY());
 		float clipRadius = roundedClip == null ? -1.0f : roundedClip.clampedRadius();
 		float clipWH = Float.intBitsToFloat(roundedClip == null ? 0 : roundedClip.packedWidthHeight());
-		for (Run run : runs) {
+		float scale = this.scale;
+		for (int r = 0, runCount = runs.size(); r < runCount; r++) {
+			Run run = runs.get(r);
 			float pixelRange = run.pixelRange();
-			for (TextQuad quad : run.quads()) {
-				float x = (run.originX() + quad.x()) * scale;
-				float y = (run.originY() + quad.y()) * scale;
+			float originX = run.originX();
+			float originY = run.originY();
+			List<TextQuad> quads = run.quads();
+			for (int q = 0, quadCount = quads.size(); q < quadCount; q++) {
+				TextQuad quad = quads.get(q);
+				float x = (originX + quad.x()) * scale;
+				float y = (originY + quad.y()) * scale;
 				float right = x + quad.width() * scale;
 				float bottom = y + quad.height() * scale;
 
