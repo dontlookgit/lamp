@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.2.0 — 2026-12-18
+
+- Added a headless 600-frame ClickGUI benchmark, bit-exact golden frame and
+  text-layout outputs, and a `GuiTarget` seam for exercising the production
+  renderer without Minecraft.
+- Reduced ClickGUI frame cost by memoising MSDF text runs and slider formatting,
+  packing rounded-clip attributes once per state and using indexed text vertex
+  loops.
+- Added `Widget.invalidate()`/`revision()` change tracking and incremental
+  window layout and clipping. Custom widget classes can opt in to caching by
+  overriding `renderCacheSafe()`.
+- Added cached offscreen window surfaces that composite unchanged windows from
+  a texture, with verification and disable switches for debugging.
+- Fixed nested clipping when a collapsible section's content is scrolled outside
+  its window.
+- Improved the headless 600-frame benchmark from 284.9 µs to 31.0 µs median per
+  frame (9.2x) in interleaved A/B runs.
+
 ## 0.1.0 — 2026-12-14
 
 - Added the pure-Java `ui-core` retained widget, theme, layout, input and config

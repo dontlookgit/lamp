@@ -111,7 +111,7 @@ LampWorldRenderer.addExtractor(builder -> builder
 The mod jar is written to:
 
 ```text
-fabric-mod/build/libs/fabric-mod-0.1.0.jar
+fabric-mod/build/libs/fabric-mod-0.2.0.jar
 ```
 
 ## Troubleshooting
